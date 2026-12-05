@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Unit tests of Core (aggregate rules) and UseCases (handlers, with NSubstitute for the repositories and the
+       platform's IAccessScopes / IGrantStore). No database, no host. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\WebApi.Modules.Search.Core\WebApi.Modules.Search.Core.csproj" />
+    <ProjectReference Include="..\..\src\WebApi.Modules.Search.UseCases\WebApi.Modules.Search.UseCases.csproj" />
+  </ItemGroup>
+
+</Project>
