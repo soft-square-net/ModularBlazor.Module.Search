@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Search",
-    "description": "Search: notes per tenant (the template's example; replace with the module's own features).",
+    "description": "Full-text search of published posts, in Arabic and English, with related posts.",
     "version": "0.1.0"
   },
   "servers": [
@@ -11,177 +11,18 @@
     }
   ],
   "paths": {
-    "/api/search/notes": {
-      "get": {
-        "tags": [
-          "Notes"
-        ],
-        "summary": "One page of notes, newest first.",
-        "operationId": "Search_ListNotes",
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 1
-            }
-          },
-          {
-            "name": "pageSize",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 20
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotePage"
-                }
-              }
-            }
-          }
-        }
-      },
+    "/api/search/query": {
       "post": {
         "tags": [
-          "Notes"
+          "Search"
         ],
-        "operationId": "Search_CreateNote",
+        "summary": "Published posts matching a text (BM25), a page at a time; in one language, or all with one hit per post.",
+        "operationId": "Search_Query",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewNote"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NoteDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/search/notes/search": {
-      "get": {
-        "tags": [
-          "Notes"
-        ],
-        "summary": "Notes whose title or body contains the text (at least 2 characters), ignoring case.",
-        "operationId": "Search_SearchNotes",
-        "parameters": [
-          {
-            "name": "text",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 1
-            }
-          },
-          {
-            "name": "pageSize",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 20
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotePage"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/search/notes/{id}": {
-      "get": {
-        "tags": [
-          "Notes"
-        ],
-        "operationId": "Search_GetNote",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NoteDto"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Notes"
-        ],
-        "operationId": "Search_EditNote",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NoteEdit"
+                "$ref": "#/components/schemas/SearchBody"
               }
             }
           },
@@ -193,42 +34,75 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NoteDto"
+                  "$ref": "#/components/schemas/SearchPage"
                 }
               }
             }
           }
         }
-      },
-      "delete": {
+      }
+    },
+    "/api/search/related": {
+      "post": {
         "tags": [
-          "Notes"
+          "Search"
         ],
-        "operationId": "Search_DeleteNote",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": "integer",
-              "format": "int32"
+        "summary": "Published posts like one post: similar text, and Keywords concepts both name.",
+        "operationId": "Search_Related",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelatedBody"
+              }
             }
           },
-          {
-            "name": "version",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SearchHit"
+                  }
+                }
+              }
             }
           }
+        }
+      }
+    },
+    "/api/search/reindex": {
+      "post": {
+        "tags": [
+          "Search"
         ],
+        "summary": "One step of rebuilding the tenant's index from Content; call again with the cursor until there is none.",
+        "operationId": "Search_Reindex",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReindexBody"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "204": {
-            "description": "No Content"
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReindexStep"
+                }
+              }
+            }
           }
         }
       }
@@ -236,17 +110,10 @@
   },
   "components": {
     "schemas": {
-      "NewNote": {
-        "required": [
-          "title",
-          "body"
-        ],
+      "ReindexBody": {
         "type": "object",
         "properties": {
-          "title": {
-            "type": "string"
-          },
-          "body": {
+          "cursor": {
             "type": [
               "null",
               "string"
@@ -254,83 +121,172 @@
           }
         }
       },
-      "NoteDto": {
+      "ReindexStep": {
         "required": [
-          "id",
-          "title",
-          "body",
-          "createdBy",
-          "createdAt",
-          "updatedAt",
-          "version"
+          "cursor",
+          "indexed",
+          "removed"
         ],
         "type": "object",
         "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "title": {
-            "type": "string"
-          },
-          "body": {
-            "type": "string"
-          },
-          "createdBy": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
-      "NoteEdit": {
-        "required": [
-          "version",
-          "title",
-          "body"
-        ],
-        "type": "object",
-        "properties": {
-          "version": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "title": {
-            "type": "string"
-          },
-          "body": {
+          "cursor": {
             "type": [
               "null",
               "string"
             ]
+          },
+          "indexed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
-      "NotePage": {
+      "RelatedBody": {
+        "type": "object",
+        "properties": {
+          "publicId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "postId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "culture": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "take": {
+            "type": "integer",
+            "format": "int32",
+            "default": 5
+          }
+        }
+      },
+      "SearchBody": {
         "required": [
-          "items",
-          "page",
-          "pageSize",
-          "total"
+          "text"
         ],
         "type": "object",
         "properties": {
-          "items": {
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "culture": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "categoryId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "default": 20
+          }
+        }
+      },
+      "SearchHit": {
+        "required": [
+          "publicId",
+          "postId",
+          "culture",
+          "kind",
+          "categoryId",
+          "title",
+          "snippet",
+          "permalink",
+          "publishedAt",
+          "score"
+        ],
+        "type": "object",
+        "properties": {
+          "publicId": {
+            "type": "string"
+          },
+          "postId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "culture": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/NoteDto"
+              "$ref": "#/components/schemas/TextRun"
             }
           },
+          "snippet": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TextRun"
+            }
+          },
+          "permalink": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "SearchPage": {
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
           "page": {
             "type": "integer",
             "format": "int32"
@@ -342,6 +298,27 @@
           "total": {
             "type": "integer",
             "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHit"
+            }
+          }
+        }
+      },
+      "TextRun": {
+        "required": [
+          "text",
+          "match"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "match": {
+            "type": "boolean"
           }
         }
       }
@@ -377,7 +354,7 @@
   ],
   "tags": [
     {
-      "name": "Notes"
+      "name": "Search"
     }
   ]
 }

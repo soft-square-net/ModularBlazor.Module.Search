@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Search.Indexing: how a post is indexed and searched. Index names per tenant, the analysis and mapping, the document,
+    the queries and a small OpenSearch client over HTTP and JSON. BCL only (no platform, web or database package), so it
+    can become a package that other services use. The module copies it into its own output.
+    The Arabic and English analysis follows the public index of ModularBlazor.Readers (Readers.Search).
+  -->
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>

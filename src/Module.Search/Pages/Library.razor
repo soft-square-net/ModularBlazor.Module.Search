@@ -1,0 +1,168 @@
+@page "/search"
+@inherits SearchPageBase
+
+@*
+  The library search: the organisation's published posts, in Arabic and English (POST /api/search/query), the posts
+  like one of them (POST /api/search/related), and the rebuild of the index (POST /api/search/reindex, search.admin).
+*@
+
+<PageHeader Title="@L["Search"]" />
+
+<div class="mud-container ms-page">
+  <p class="mud-typography mud-typography-body1 ms-muted">
+    @L["Search the published posts of your organisation, in Arabic and English."]
+  </p>
+
+  <form class="ms-bar" role="search" @onsubmit="SearchAsync">
+    <div class="mud-input-control ms-text">
+      <label class="mud-input-label" for="ms-q">@L["Words to look for"]</label>
+      <div class="mud-input-wrapper mud-input-wrapper--dense">
+        <input id="ms-q" type="search" dir="auto" class="mud-input-slot" maxlength="200" @bind="_text" />
+      </div>
+    </div>
+    <div class="mud-input-control">
+      <label class="mud-input-label" for="ms-lang">@L["Language"]</label>
+      <div class="mud-input-wrapper mud-input-wrapper--dense">
+        <select id="ms-lang" class="mud-input-slot" @bind="_culture">
+          <option value="">@L["All languages"]</option>
+          <option value="ar">العربية</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+    </div>
+    <button type="submit" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" disabled="@Busy">@L["Search"]</button>
+  </form>
+
+  @if (Error is not null)
+  {
+    <p class="mud-typography mud-typography-body2 ms-error" role="alert">@Error</p>
+  }
+
+  @if (_result is not null)
+  {
+    <p class="mud-typography mud-typography-body2 ms-muted" role="status">
+      @(_result.Total == 0 ? L["Nothing found."] : L["Posts found: {0}", _result.Total])
+    </p>
+
+    <ul class="ms-results">
+      @foreach (var hit in _result.Items)
+      {
+        <li class="mud-paper mud-elevation-1 ms-card" @key="@($"{hit.PublicId}:{hit.Culture}")">
+          <HitView Hit="hit" />
+          <div class="ms-row">
+            <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small"
+                    aria-expanded="@(_relatedTo == hit.PublicId ? "true" : "false")" disabled="@Busy" @onclick="() => ToggleRelatedAsync(hit)">
+              @L["Related posts"]
+            </button>
+          </div>
+          @if (_relatedTo == hit.PublicId && _related is not null)
+          {
+            <div class="ms-related">
+              @if (_related.Count == 0)
+              {
+                <p class="mud-typography mud-typography-body2 ms-muted">@L["No related posts."]</p>
+              }
+              @foreach (var other in _related)
+              {
+                <HitView Hit="other" />
+              }
+            </div>
+          }
+        </li>
+      }
+    </ul>
+
+    @if (LastPage > 1)
+    {
+      <nav class="ms-row ms-pager" aria-label="@L["Pages of results"]">
+        <span class="mud-typography mud-typography-body2 ms-muted">@L["Page {0} of {1}", _result.Page, LastPage]</span>
+        <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-small"
+                disabled="@(Busy || _result.Page <= 1)" @onclick="() => LoadAsync(_result.Page - 1)">@L["Previous"]</button>
+        <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-small"
+                disabled="@(Busy || _result.Page >= LastPage)" @onclick="() => LoadAsync(_result.Page + 1)">@L["Next"]</button>
+      </nav>
+    }
+  }
+
+  <section class="ms-admin" aria-labelledby="ms-admin-title">
+    <h2 id="ms-admin-title" class="mud-typography mud-typography-h6">@L["Index"]</h2>
+    <p class="mud-typography mud-typography-body2 ms-muted">
+      @L["Posts are indexed as they are published. Rebuild after installing the module or restoring OpenSearch (needs search.admin)."]
+    </p>
+    <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@Busy" @onclick="ReindexAsync">
+      @L["Rebuild the index"]
+    </button>
+    @if (_progress is not null)
+    {
+      <p class="mud-typography mud-typography-body2" role="status">@_progress</p>
+    }
+  </section>
+</div>
+
+@code {
+  private const int PageSize = 20;
+
+  /// <summary>OpenSearch pages no deeper than this.</summary>
+  private const int MaxDepth = 10_000;
+
+  private string _text = "";
+  private string _culture = "";
+  private (string Text, string? Culture) _searched;
+  private SearchPage? _result;
+  private string? _relatedTo;
+  private IReadOnlyList<SearchHit>? _related;
+  private string? _progress;
+
+  private int LastPage => _result is null ? 1 : Math.Clamp((_result.Total + PageSize - 1) / PageSize, 1, MaxDepth / PageSize);
+
+  private async Task SearchAsync()
+  {
+    var text = _text.Trim();
+    if (text.Length < 2)
+    {
+      await MudTail.ToastAsync(L["Type at least 2 characters to search."], "warning");
+      return;
+    }
+    _searched = (text, _culture.Length > 0 ? _culture : null);
+    await LoadAsync(1);
+  }
+
+  private Task LoadAsync(int page) => RunAsync(async () =>
+  {
+    _relatedTo = null;
+    _result = null;
+    _result = await Api.QueryAsync(new SearchBody { Text = _searched.Text, Culture = _searched.Culture, Page = page, PageSize = PageSize });
+  });
+
+  private async Task ToggleRelatedAsync(SearchHit hit)
+  {
+    if (_relatedTo == hit.PublicId)
+    {
+      _relatedTo = null;
+      return;
+    }
+    _relatedTo = hit.PublicId;
+    _related = null;
+    await RunAsync(async () =>
+      _related = await Api.RelatedAsync(new RelatedBody { PublicId = hit.PublicId, Culture = hit.Culture, Take = 5 }));
+  }
+
+  private async Task ReindexAsync()
+  {
+    int indexed = 0, removed = 0;
+    string? cursor = null;
+    _progress = L["Rebuilding…"];
+    var done = await RunAsync(async () =>
+    {
+      do
+      {
+        var step = await Api.ReindexAsync(new ReindexBody { Cursor = cursor });
+        (cursor, indexed, removed) = (step.Cursor, indexed + step.Indexed, removed + step.Removed);
+        _progress = L["Rebuilding… {0} indexed, {1} removed.", indexed, removed];
+        StateHasChanged();
+      }
+      while (cursor is not null);
+    });
+    _progress = done ? L["The index is rebuilt: {0} indexed, {1} removed.", indexed, removed].Value : null;
+  }
+}

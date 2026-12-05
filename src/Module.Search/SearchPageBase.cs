@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.WebAssembly.Authentication;
+using Microsoft.Extensions.Localization;
 using soft.square.net.ModularBlazor.Abstractions;
 using soft.square.net.ModularBlazor.Abstractions.MudTail;
 using soft.square.net.WebApi.Modules.Search.Client;
@@ -8,13 +9,16 @@ namespace soft.square.net.Module.Search;
 
 /// <summary>
 /// What every page of this module shares: the API client on the host's "WebApi" HttpClient (the gateway, with the
-/// access token), one-call-at-a-time state and readable error messages.
+/// access token), the module's texts, one-call-at-a-time state and readable error messages.
 /// </summary>
 public abstract class SearchPageBase : ComponentBase
 {
     [Inject] protected IHttpClientFactory HttpClients { get; set; } = default!;
     [Inject] protected MudTailRuntime MudTail { get; set; } = default!;
-    [Inject] protected NavigationManager Nav { get; set; } = default!;
+    [Inject] protected IStringLocalizerFactory Texts { get; set; } = default!;
+
+    /// <summary>The module's texts: <c>L["English text"]</c> (i18n/{culture}.json).</summary>
+    protected IStringLocalizer L => Texts.Create(typeof(SearchPageBase));
 
     /// <summary>The module's routes (/api/search/...) reach the pool that runs the module through the gateway.</summary>
     protected SearchClient Api => new(HttpClients.CreateClient(HttpClientNames.WebApi));
@@ -54,17 +58,15 @@ public abstract class SearchPageBase : ComponentBase
         return true;
     }
 
-    protected static string Describe(Exception ex) => ex switch
+    protected string Describe(Exception ex) => ex switch
     {
         SearchApiException { StatusCode: 400 } api when Mentions(api, "tenant") =>
-            "400: no tenant. Notes belong to a tenant: sign in to one (your organisation) to use them.",
-        SearchApiException { StatusCode: 401 } => "401: the gateway did not accept the access token. Sign in again.",
+            L["Search belongs to an organisation: sign in to one to use it."],
+        SearchApiException { StatusCode: 401 } => L["Your session was not accepted. Sign in again."],
         SearchApiException { StatusCode: 403 } api =>
-            $"403: {ProblemDetail(api) ?? "your account lacks the permission for this (search.* in this tenant)."}",
-        SearchApiException { StatusCode: 404 } api => $"404: {ProblemDetail(api) ?? "not found."}",
-        SearchApiException { StatusCode: 409 } api => $"409: {ProblemDetail(api) ?? "someone changed it meanwhile. Reload and try again."}",
+            ProblemDetail(api) ?? L["Your account lacks the permission for this."].Value,
         SearchApiException api => $"{api.StatusCode}: {ProblemDetail(api) ?? FirstLine(api.Response) ?? FirstLine(api.Message)}",
-        HttpRequestException http => $"The gateway is not reachable ({http.Message}).",
+        HttpRequestException http => L["The server cannot be reached ({0}).", http.Message],
         _ => ex.Message,
     };
 

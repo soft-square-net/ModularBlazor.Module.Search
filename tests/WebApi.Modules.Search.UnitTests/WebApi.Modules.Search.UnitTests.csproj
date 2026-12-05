@@ -1,11 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Unit tests of Core (aggregate rules) and UseCases (handlers, with NSubstitute for the repositories and the
-       platform's IAccessScopes / IGrantStore). No database, no host. -->
+  <!-- Unit tests of Search.Indexing (names, highlights) and UseCases (handlers, with NSubstitute for Content and the
+       index). No cluster, no host. -->
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\WebApi.Modules.Search.Core\WebApi.Modules.Search.Core.csproj" />
+    <ProjectReference Include="..\..\src\Search.Indexing\Search.Indexing.csproj" />
     <ProjectReference Include="..\..\src\WebApi.Modules.Search.UseCases\WebApi.Modules.Search.UseCases.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,27 @@
+@inherits SearchPageBase
+
+@* One post found: its title and a piece of its text with the matched words marked, as text (never as HTML). *@
+
+<article class="ms-hit" lang="@Hit.Culture" dir="@Direction">
+  <h3 class="mud-typography mud-typography-subtitle1 ms-title"><Runs Items="Hit.Title" /></h3>
+  @if (Hit.Snippet.Count > 0)
+  {
+    <p class="mud-typography mud-typography-body2"><Runs Items="Hit.Snippet" /></p>
+  }
+  <p class="mud-typography mud-typography-caption ms-muted ms-meta">
+    <span>@Hit.Culture</span>
+    <span>@Hit.Kind</span>
+    <span>@When(Hit.PublishedAt)</span>
+    @if (!string.IsNullOrEmpty(Hit.Permalink))
+    {
+      <bdi dir="ltr">@Hit.Permalink</bdi>
+    }
+  </p>
+</article>
+
+@code {
+  [Parameter, EditorRequired] public SearchHit Hit { get; set; } = default!;
+
+  private string Direction =>
+    Hit.Culture.Split('-')[0] is "ar" or "fa" or "he" or "ur" ? "rtl" : "ltr";
+}

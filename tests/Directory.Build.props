@@ -28,7 +28,6 @@
   <ItemGroup>
     <PackageReference Include="soft.square.net.WebApi.Contracts" Version="$(ModularBlazorPlatformVersion)" />
     <PackageReference Include="soft.square.net.WebApi.SharedKernel" Version="$(ModularBlazorPlatformVersion)" />
-    <PackageReference Include="Ardalis.Specification" Version="9.3.1" />
   </ItemGroup>
 
   <ItemGroup>

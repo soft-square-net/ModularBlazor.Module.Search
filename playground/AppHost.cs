@@ -10,11 +10,16 @@
 //
 //   postgres ─► identity (5090)    tenant store + tenant databases + identity database, one server
 //            └► webapi (5080)  ◄── blzwebclient (5070)
+//   opensearch ─┘                  the content cluster (the module's indices only, not the platform's logs)
+//
+// Search indexes what the Content module publishes, so Content runs beside it, from a built Module.Content checkout
+// (Playground:Content, default ../Module.Content next to this repo; build it first with dotnet build). DynamicFields is
+// loaded the same way when built (Playground:DynamicFields).
 //
 // The platform's projects build from the ModularBlazor.Platform checkout next to this repo (Search.Playground.csproj).
 // It uses the same ports as the platform's Hybird lab (the client and identity are registered for them), so stop the
-// lab, and any other module's playground, first. Data stays in the Docker volume "search-playground-data" and in
-// playground/.data (the module catalogs).
+// lab, and any other module's playground, first. Data stays in the Docker volumes "search-playground-data" and
+// "search-playground-opensearch", and in playground/.data (the module catalogs).
 
 using System.Reflection;
 
@@ -48,6 +53,16 @@ var identity = builder.AddProject<Projects.WebApi_Identity_Server>("identity", l
     .WithReference(identityDb, connectionName: "identity").WaitFor(identityDb)
     .WithHttpHealthCheck("/health");
 
+// The content cluster: one node, no security plugin (local development only; the port is bound to this machine).
+var openSearch = builder.AddContainer("opensearch", "opensearchproject/opensearch", "3.9.0")
+    .WithEnvironment("discovery.type", "single-node")
+    .WithEnvironment("DISABLE_SECURITY_PLUGIN", "true")
+    .WithEnvironment("DISABLE_INSTALL_DEMO_CONFIG", "true")
+    .WithEnvironment("OPENSEARCH_JAVA_OPTS", "-Xms512m -Xmx512m")
+    .WithVolume("search-playground-opensearch", "/usr/share/opensearch/data")
+    .WithHttpEndpoint(targetPort: 9200)
+    .WithHttpHealthCheck("/_cluster/health");
+
 var data = Metadata("PlaygroundData");
 var catalog = Path.Combine(data, mode == "dev" ? "modules" : "modules-install");
 // The client-modules core module keeps its catalog in a folder relative to the WebApi, i.e. inside the platform
@@ -58,6 +73,7 @@ var webApi = builder.AddProject<Projects.WebApi>("webapi", launchProfileName: nu
     .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
     .WithEnvironment("Modules__Pool", "playground")
     .WithEnvironment("Modules__Role", "Api")
+    .WithEnvironment("Modules__Settings__search__Search__OpenSearchUrl", openSearch.GetEndpoint("http"))
     // Every module the platform ships plus this one; the catalog lives in this repo, not in the platform checkout.
     .WithEnvironment("Modules__Path", catalog)
     .WithEnvironment("Modules__Settings__client-modules__ClientModules__Path", clientCatalog)
@@ -68,22 +84,28 @@ var webApi = builder.AddProject<Projects.WebApi>("webapi", launchProfileName: nu
     .WithEnvironment("Auth__Authority", Issuer)
     .WithEnvironment("Auth__Audience", "modular-webapi")
     .WithEnvironment("Cors__AllowedOrigins__0", ClientOrigin)
-    // Development only (Access:DevGrants): the module's permissions for the dev accounts of tenant acme, written as
-    // ordinary grants (source "dev") the first time each one calls the API there.
+    // Development only (Access:DevGrants): permissions for the dev accounts of tenant acme, written as ordinary grants
+    // (source "dev") the first time each one calls the API there. acme-admin writes and publishes posts, searches and
+    // rebuilds the index; editor@modular.local only searches.
     .WithEnvironment("Access__DevGrants__0__Tenant", "acme")
     .WithEnvironment("Access__DevGrants__0__Email", "acme-admin@modular.local")
     .WithEnvironment("Access__DevGrants__0__Permissions__0", "search.*")
+    .WithEnvironment("Access__DevGrants__0__Permissions__1", "content.*")
     .WithEnvironment("Access__DevGrants__1__Tenant", "acme")
     .WithEnvironment("Access__DevGrants__1__Email", "editor@modular.local")
-    .WithEnvironment("Access__DevGrants__1__Permissions__0", "search.read")
+    .WithEnvironment("Access__DevGrants__1__Permissions__0", "search.query")
+    .WaitFor(openSearch)
     .WaitFor(identity)
     .WithHttpHealthCheck("/health");
+const string ClientLocal = "Modules__Settings__client-modules__ClientModules__Local__";
+// Content (needed to have something to search) and DynamicFields (optional), from their own checkouts.
+LoadSibling("Content", "content", "content.*");
+LoadSibling("DynamicFields", "dynamicfields", "dynamicfields.*");
 if (mode == "dev")
 {
     // The server part from its build output (Modules:Local), and the client parts too (the client-modules module's
     // ClientModules:Local, set through a host override): every start installs what changed, the API client first.
     // Sign in on http://localhost:5070 as acme-admin@modular.local and open Search (/search).
-    const string ClientLocal = "Modules__Settings__client-modules__ClientModules__Local__";
     webApi.WithEnvironment("Modules__Local__search", Metadata("ModuleOutput"))
         .WithEnvironment(ClientLocal + "WebApi.Modules.Search.Client", Metadata("ApiClientOutput"))
         .WithEnvironment(ClientLocal + "Module.Search", Metadata("UiOutput"));
@@ -99,6 +121,26 @@ if (mode == "install")
     Console.WriteLine($"Install loop: upload {Metadata("ModulePackage")} on {ClientOrigin}/host-modules and activate it, then the client parts (out/client, API client first) on {ClientOrigin}/client-modules.");
 
 builder.Build().Run();
+
+// Another module's Debug build, from a checkout next to this repo or the folder Playground:{name} names.
+void LoadSibling(string name, string id, string permissions)
+{
+    var root = Path.GetFullPath(builder.Configuration[$"Playground:{name}"] ?? Path.Combine(Metadata("RepoRoot"), "..", $"Module.{name}"));
+    string Built(string project, string file) => Path.Combine(root, "src", project, "bin", "Debug", "net10.0", file);
+    var web = Built($"WebApi.Modules.{name}.Web", $"soft.square.net.WebApi.Modules.{name}.Web.dll");
+    var client = Built($"WebApi.Modules.{name}.Client", $"soft.square.net.WebApi.Modules.{name}.Client.dll");
+    var ui = Built($"Module.{name}", $"soft.square.net.Module.{name}.dll");
+    if (!File.Exists(web) || !File.Exists(client) || !File.Exists(ui))
+    {
+        Console.WriteLine($"{name}: no Debug build in {root}; build it (dotnet build) to load it beside Search.");
+        return;
+    }
+    Console.WriteLine($"{name}: loading the module built in {root}.");
+    webApi.WithEnvironment($"Modules__Local__{id}", Path.GetDirectoryName(web)! + Path.DirectorySeparatorChar)
+        .WithEnvironment($"{ClientLocal}WebApi.Modules.{name}.Client", client)
+        .WithEnvironment($"{ClientLocal}Module.{name}", ui);
+    if (name != "Content") webApi.WithEnvironment("Access__DevGrants__0__Permissions__2", permissions);
+}
 
 // Paths the project file computes (AssemblyMetadata in Search.Playground.csproj).
 static string Metadata(string key) =>

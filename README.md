@@ -1,140 +1,151 @@
 # ModularBlazor.Module.Search
 
-Search: a runtime module of the [ModularBlazor](https://github.com/soft-square-net/ModularBlazor.Platform)
-platform, in [Ardalis Clean Architecture](https://github.com/ardalis/CleanArchitecture) layers. It was generated from
-the `platform-module-ca` template, with a `Note` aggregate as the example feature: replace it with your own.
+Search: a runtime module of the [ModularBlazor](https://github.com/soft-square-net/ModularBlazor.Platform) platform
+that makes an organisation's published posts searchable in Arabic and English. It keeps a content index in
+OpenSearch (its own cluster, not the platform's logs stack), one index per tenant, and keeps it current from the
+Content module's events. This is phase S1: indexing and BM25 ranking. Embeddings and hybrid search come later.
+
+## What it does
+
+| Method and route (under `/api/search`) | Permission | What it does |
+| --- | --- | --- |
+| `POST /query` `{ text, culture?, kind?, categoryId?, page?, pageSize? }` | `search.query` | Full-text search. With a `culture` (`ar`, `en`, ...) only that language; without one, all languages, one hit per post |
+| `POST /related` `{ publicId \| postId, culture?, take? }` | `search.query` | Posts like this one: words in common (BM25 "more like this") and shared Keywords concepts |
+| `POST /reindex` `{ cursor? }` | `search.admin` | One step of a rebuild; call again with the answer's `cursor` until it is null |
+
+A hit's `title` and `snippet` are runs of text (`{ text, match }`), never markup. The Blazor client adds a
+**Search** page (`/search`) with a language filter, highlighted results, related posts and the rebuild button, in
+English and Arabic.
+
+### What is indexed
+
+Published posts only, one document per language: the title, summary, the text of the post's fields and blocks, and the
+names of its Keywords concepts. The module reads them from Content's anonymous endpoints
+(`GET /api/content/public/{publicId}?culture=` and `GET /api/content/public`), so it can never hold more than any
+reader may see. Drafts and library contents are not indexed.
+
+- `content.post-published.v1`, `content.post-updated.v1` and `content.post-unpublished.v1` make the module read the
+  post again and replace its documents (or remove them). Only the public id is read from an event.
+- A rebuild indexes every post Content lists (posts that have an address), then removes whatever is no longer
+  published. Searching keeps working during it.
+- Concept names are there only when Content can read Keywords (its render service client is configured).
+
+### Languages
+
+Each text field is indexed as written but folded (case, accents, Arabic diacritics, alef forms, digits), with Arabic
+light stemming (`.ar`) and with English stemming (`.en`). When exact words find fewer than three posts, the search
+runs again allowing typos. Newer posts rank a little higher.
+
+### Tenants
+
+Each tenant has its own index behind the alias `{IndexPrefix}-{tenant}-docs` (index `...-v1`). The alias comes only
+from the tenant of the current request or event, never from a request's values. A tenant id that an index name cannot
+hold as it is gets a hash suffix, so two tenants never share an alias.
+
+## Settings
+
+Set on the Host Modules page, or as `Modules:Settings:search:{key}`:
+
+| Key | Default | |
+| --- | --- | --- |
+| `Search:OpenSearchUrl` | `http://localhost:9200` | The content cluster. A user and password in the URL become basic authentication; treat the value as a secret |
+| `Search:IndexPrefix` | `mb` | Keeps environments apart on a shared cluster |
+| `Search:ApiBaseUrl` | `http://localhost:5080` | The gateway Content is reached through |
+| `Search:MaxPageSize` | `50` | |
+| `Search:ReindexBatchSize` | `50` | Posts per rebuild step |
+
+## Running OpenSearch
+
+- Use a cluster of its own, apart from the logs stack. Tested with OpenSearch 3.9.0; no plugins are needed.
+- In production keep the security plugin on, use TLS, and give the module a user limited to indices `{prefix}-*`.
+- Size the heap for the corpus (half the machine's memory at most).
+- The index is derived data: after losing it, or restoring an old snapshot, run a rebuild. Snapshots only save the
+  time a rebuild takes.
+- When the cluster is down, searches answer 503 and events are retried, then dead-lettered. Rebuild afterwards.
+- A change of mappings or analyzers (`IndexDefinition.MappingVersion`) needs a new index. S1 has no alias swap yet:
+  delete the tenant's index and rebuild.
 
 ## Layout
 
 ```
-src/WebApi.Modules.Search.Core/             Core: aggregates (NoteAggregate), their rules and specifications
-src/WebApi.Modules.Search.UseCases/         use cases: one folder each, a Mediator command or query and its handler, returning an Ardalis Result
-src/WebApi.Modules.Search.Infrastructure/   data: SearchDbContext, entity configurations, tenant migrations per database provider
-src/WebApi.Modules.Search.Web/              entry assembly: IRuntimeModule, the Carter route table, one REPR endpoint class per route
-src/openapi/search.json                     the module's OpenAPI document, exported from Web (see "Building")
-src/WebApi.Modules.Search.Client/           typed API client, generated by NSwag from that document: a hidden client module
-src/Module.Search/                          Blazor client module: the Notes page (/search) over the API client
-tests/         UnitTests (Core, UseCases; NSubstitute) and IntegrationTests (Infrastructure on SQLite)
-playground/    Aspire AppHost: the platform (from a Platform checkout) with this module, see "Developing"
-docs/          clean-architecture.md: layers, dependency rules, adding a feature
+src/Search.Indexing/                           BCL only: index names, mappings and analyzers, queries, the OpenSearch client
+src/WebApi.Modules.Search.UseCases/            indexing on events, rebuild, query and related
+src/WebApi.Modules.Search.Infrastructure/      SearchDbContext (integration inbox only), the HTTP client of Content
+src/WebApi.Modules.Search.Web/                 entry assembly: manifest, routes, endpoints
+src/openapi/search.json                        the module's OpenAPI document
+src/WebApi.Modules.Search.Client/              typed API client generated from it (a hidden client module)
+src/Module.Search/                             Blazor client module: the Search page
+tests/                                         unit tests, and integration tests against a real OpenSearch
+playground/                                    Aspire AppHost: platform, OpenSearch, this module and Content
+docs/clean-architecture.md                     layers and dependency rules
 ```
 
-The module's id, route prefix and database schema are `search`; its permissions are `search.read` and
-`search.write`.
+## Building and testing
 
-## The example: notes
-
-| Method and route (under `/api/search`) | Permission | Use case |
-| --- | --- | --- |
-| `GET /notes?page=&pageSize=` | `search.read` | `ListNotesQuery`: one page, newest first, with the total |
-| `GET /notes/search?text=&page=&pageSize=` | `search.read` | `SearchNotesQuery`: title or body contains the text, ignoring case |
-| `GET /notes/{id}` | `search.read` | `GetNoteByIdQuery` |
-| `POST /notes` `{ title, body }` | `search.write` | `CreateNoteCommand`: 201 with the note |
-| `PUT /notes/{id}` `{ version, title, body }` | `search.write` | `EditNoteCommand`: 409 if the note changed since `version` |
-| `DELETE /notes/{id}?version=` | `search.write` | `DeleteNoteCommand`: 204; 409 if the note changed since `version` |
-
-Every call needs a signed-in caller in a tenant (`X-Tenant` header or the token's tenant). The setting
-`Search:MaxPageSize` (default 100) caps the page size; change it on the Host Modules page.
-
-In the Blazor client, the **Search** menu entry opens the Notes page (`/search`): the notes a page at a time,
-a search box, and a form to add a note or, from a row, edit or delete it. It calls the API through
-`SearchClient`, so what a user may do is what the API allows; its errors (403, 409, ...) show as messages.
-
-## Integration events and live updates
-
-The example also shows the platform's events (ModularBlazor 1.0.0-preview.21 or later):
-
-- **Publishing.** `EditNoteHandler` publishes `search.note-edited.v1` through `IIntegrationEvents`. `Publish` only
-  adds a row to the module's outbox, which the same save writes with the change. The row is sent after that save
-  commits, and never when it fails.
-- **Subscribing.** `NoteEditedLiveHandler` (UseCases/Notes/Events) handles the module's own `search.note-*.v1`
-  events. It is registered in `ServiceConfigs` with `AddIntegrationHandler`, and the same pattern is in the manifest's
-  `Subscriptions`. Handlers run once per event (the module's inbox), in a tenant scope. They do not call SaveChanges.
-- **Live updates.** The handler pushes `note-edited` to the live topic `search:note:{id}`. The manifest declares the
-  topic kind with the permission a browser needs (`LiveTopics`: `note` with `search.read`). A page subscribes
-  through `ILiveChannel`.
-- **Data.** `SearchDbContext` maps the outbox and inbox (`UsesIntegrationEvents => true`, the tables
-  `integration_outbox` and `integration_inbox`, migration `IntegrationEvents`). `AddInfrastructureServices` calls
-  `AddIntegrationEvents<SearchDbContext>()`.
-
-All names are in `UseCases/SearchEvents.cs`. A module that neither publishes nor subscribes removes
-`UsesIntegrationEvents`, the `IntegrationEvents` migrations, `AddIntegrationEvents`, the handler, `Subscriptions` and
-`LiveTopics`.
-
-## Building
-
-```bash
+```powershell
 dotnet build
 ```
 
-```bash
+```powershell
 dotnet test
+```
+
+The integration tests (both languages, tenant isolation, related, rebuild, module unload) need a disposable
+OpenSearch and are skipped without one:
+
+```powershell
+docker run --rm -d --name search-test-os -p 127.0.0.1:9200:9200 -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true -e DISABLE_INSTALL_DEMO_CONFIG=true opensearchproject/opensearch:3.9.0
+```
+
+```powershell
+$env:SEARCH_TEST_OPENSEARCH = "http://localhost:9200"; dotnet test
 ```
 
 The platform packages come from the soft-square-net GitHub Packages feed, which needs a token to restore even though
 the packages are public: create a personal access token (classic) with `read:packages` and put it in the environment
-as `GITHUB_PACKAGES_TOKEN` (`NuGet.Config` reads it). The platform version is pinned once, in `global.json`.
+as `GITHUB_PACKAGES_TOKEN` (`NuGet.Config` reads it). The platform version is pinned in `global.json` (and in
+`tests/Directory.Build.props`).
 
-Tools that need the platform's source run from a checkout of
-[ModularBlazor.Platform](https://github.com/soft-square-net/ModularBlazor.Platform). Add a migration for every
-database provider after a model change:
+Migrations and the OpenAPI document are made with the scripts of a
+[ModularBlazor.Platform](https://github.com/soft-square-net/ModularBlazor.Platform) checkout:
 
 ```powershell
-./src/WebApi/scripts/Add-Migration.ps1 -Project <this repo>/src/WebApi.Modules.Search.Infrastructure -Name <Name> `
-    -MigrationsDir Data/Migrations -Namespace soft.square.net.WebApi.Modules.Search.Infrastructure.Data.Migrations
+./src/WebApi/scripts/Add-Migration.ps1 -Project <this repo>/src/WebApi.Modules.Search.Infrastructure -Name <Name> -MigrationsDir Data/Migrations -Namespace soft.square.net.WebApi.Modules.Search.Infrastructure.Data.Migrations
 ```
 
-After an endpoint change, export the module's OpenAPI document again (the entry project is `Web`). The next build of
-`WebApi.Modules.Search.Client` regenerates the typed client from it (NSwag); commit both, so client changes show
-up in review:
-
 ```powershell
-./src/WebApi/scripts/Export-ModuleOpenApi.ps1 -Project <this repo>/src/WebApi.Modules.Search.Web -ModuleId search `
-    -Output <this repo>/src/openapi/search.json
+./src/WebApi/scripts/Export-ModuleOpenApi.ps1 -Project <this repo>/src/WebApi.Modules.Search.Web -ModuleId search -Output <this repo>/src/openapi/search.json
 ```
 
 ## Installing
 
-The server part is the build output of `WebApi.Modules.Search.Web` (`bin/<Configuration>/net10.0`: every layer
-plus the private Mediator and Ardalis.Result). Zip it and upload it on the client's Host Modules page
-(`/host-modules`, as a platform admin), then activate it: the tenant migrations run per tenant, the routes are mapped
-under `/api/search`.
-
-The client parts are two assemblies, uploaded on the client's Client Modules page (`/client-modules`), the API client
-first: `soft.square.net.WebApi.Modules.Search.Client.dll` (hidden; other client modules may depend on it) and
-`soft.square.net.Module.Search.dll` (the Notes page). The playground builds all three for you: `playground/out/search.zip`
-and `playground/out/client/`.
+Install the Content module (and DynamicFields, which Content needs) first. The server part is the build output of
+`WebApi.Modules.Search.Web`: zip it, upload it on the Host Modules page and activate it. Upload the client parts on
+the Client Modules page, the API client first (`soft.square.net.WebApi.Modules.Search.Client.dll`, then
+`soft.square.net.Module.Search.dll`). Then set `Search:OpenSearchUrl` and, if posts were published before, run a
+rebuild.
 
 ## Developing
 
-`playground/` is a small Aspire AppHost: PostgreSQL, the identity service, one WebApi and the Blazor client, with this
-module in it. It builds the platform from source, from a
-[ModularBlazor.Platform](https://github.com/soft-square-net/ModularBlazor.Platform) checkout next to this repo:
+`playground/` is a small Aspire AppHost: PostgreSQL, OpenSearch, the identity service, one WebApi and the Blazor
+client, with this module, Content and DynamicFields in it. It builds the platform from a
+[ModularBlazor.Platform](https://github.com/soft-square-net/ModularBlazor.Platform) checkout next to this repo
+(`Platform`; another location: `--property:PlatformRoot=<path>/`) and loads the other two modules from their own
+checkouts next to it (`Module.Content`, `Module.DynamicFields`, each built with `dotnet build`; other locations:
+`Playground__Content`, `Playground__DynamicFields`). It uses the platform lab's ports (5090, 5080, 5070), so stop
+the lab and any other playground first.
 
-```
-<workspace>/Platform               git clone https://github.com/soft-square-net/ModularBlazor.Platform Platform
-<workspace>/Module.Search      this repo
-```
-
-(another location: `--property:PlatformRoot=<path>/`). It uses the platform lab's ports (identity 5090, API 5080,
-client 5070), so stop the lab and any other playground first.
-
-```bash
+```powershell
 dotnet run --project playground --launch-profile dev
 ```
 
-| Profile | What it does |
-| --- | --- |
-| `dev` (default) | The WebApi loads the module straight from `src/WebApi.Modules.Search.Web/bin/<Configuration>/net10.0` (`Modules:Local`), and the client parts from their build output (`ClientModules:Local`), Development only: installed and active on start. Change code, rebuild, restart the `webapi` resource in the dashboard |
-| `install` | The platform starts without the module, as in production; upload `playground/out/search.zip` on http://localhost:5070/host-modules (sign in as the dev platform admin) and activate it, then the two dlls in `playground/out/client/` on http://localhost:5070/client-modules, the API client first |
+Sign in on http://localhost:5070 as `acme-admin@modular.local` (tenant `acme`; dev passwords are in the platform's
+`appsettings.Development.json`). A first post needs a few things: install the `post.article` starter field in
+DynamicFields (Content sees it within a minute), add a press and a category in Content, then write the post, take it
+through review and publish it. Open **Search**.
 
-In Development the platform seeds the tenants `acme` and `globex`. The playground grants the module's permissions in
-`acme` to the dev accounts through `Access:DevGrants`: `acme-admin@modular.local` gets `search.*`,
-`editor@modular.local` gets `search.read`. Their passwords are in the platform's
-`WebApi.Identity.Server/appsettings.Development.json`. Sign in on http://localhost:5070 as `acme-admin@modular.local`
-and open **Search** for the Notes page; the API is browsable at http://localhost:5080/scalar.
-
-Data stays in the Docker volume `search-playground-data` and in `playground/.data`; delete both to start over.
+Data stays in the Docker volumes `search-playground-data` and `search-playground-opensearch`, and in
+`playground/.data`.
 
 ## Branches
 

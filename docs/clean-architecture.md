@@ -6,61 +6,41 @@ ModularBlazor runtime module is: an assembly set that the host loads into a coll
 
 ## The layers
 
+Search keeps no aggregates: its data is an index derived from what Content publishes. So there is no Core project;
+`Search.Indexing`, which knows only the BCL, holds what the index is.
+
 ```
 src/
-  WebApi.Modules.Search.Core/            Core       (ModuleLayer Domain)
-    NoteAggregate/Note.cs                    the aggregate: state, rules (DomainException), private setters
-    NoteAggregate/Specifications/            NoteByIdSpec, NotesPageSpec, NoteSearchSpec
+  Search.Indexing/                       plain library: IndexNames, IndexDefinition (mappings, analyzers), SearchQuery,
+                                         SearchDocument, ISearchIndex and OpenSearchClient
   WebApi.Modules.Search.UseCases/        UseCases   (ModuleLayer Application)
-    SearchPermissions.cs SearchOptions.cs ResultExtensions.cs
-    Behaviors/LoggingBehavior.cs             Mediator pipeline behaviour
-    Notes/NoteDto.cs                         DTOs and helpers the note use cases share
-    Notes/Create/CreateNote.cs               CreateNoteCommand and CreateNoteHandler
-    Notes/Edit/  Notes/Delete/  Notes/GetById/  Notes/List/  Notes/Search/
+    TenantIndex.cs                           the only place a tenant becomes an index name
+    Events/PublicationHandler.cs             the content.post-* events
+    Indexing/                                PostIndexer, PostText, Reindex, IPublishedContent
+    Query/                                   SearchPosts, RelatedPosts
   WebApi.Modules.Search.Infrastructure/  Infrastructure
-    Data/SearchDbContext.cs              a TenantDbContext (schema "search", tenant filter, domain events)
-    Data/Config/NoteConfiguration.cs         one IEntityTypeConfiguration per entity
-    Data/Migrations/<Provider>/              one migration set per database engine
+    Data/SearchDbContext.cs                  the integration inbox and outbox only
+    Http/                                    ContentHttp, ModuleHttp
     InfrastructureServiceExtensions.cs       AddInfrastructureServices()
   WebApi.Modules.Search.Web/             Web: the entry assembly and composition root (ModuleLayer Module)
-    SearchModule.cs                      IRuntimeModule: manifest, permissions, settings, ConfigureServices
-    Configurations/                          ServiceConfigs (all registrations), MediatorConfig
-    SearchRoutes.cs                      the only ICarterModule: the route table
-    Notes/                                   one endpoint class per route (REPR)
-    Extensions/                              ResultExtensions (Result -> HTTP), SearchProblemsFilter
+    SearchModule.cs                          IRuntimeModule: manifest, permissions, settings, ConfigureServices
+    SearchRoutes.cs Endpoints/               the route table; one endpoint class per route
 tests/
-  WebApi.Modules.Search.UnitTests/       Core rules; UseCases handlers with NSubstitute
-  WebApi.Modules.Search.IntegrationTests/ the DbContext, mapping and specifications on SQLite
+  WebApi.Modules.Search.UnitTests/        names, text extraction, handlers with NSubstitute
+  WebApi.Modules.Search.IntegrationTests/ a real OpenSearch: both languages, tenants, related, rebuild, unload
 ```
 
-| Layer | Holds | Knows about |
-| --- | --- | --- |
-| Core | Aggregates and their rules (throwing `DomainException`), entity specifications | the platform's SharedKernel (`AggregateRoot`, `IRepository`) and Ardalis.Specification |
-| UseCases | One folder per use case: a command or query and its handler, returning an `Ardalis.Result`; DTOs; permissions; settings | Core; the platform's contracts (`IAccessScopes`, `IGrantStore`); Mediator.Abstractions |
-| Infrastructure | EF Core: the DbContext, mappings, migrations | Core; the platform's data layer (`TenantDbContext`, `EfRepository`) |
-| Web | The module entry, registrations, routes, endpoints, HTTP mapping of results | everything above; ASP.NET Core, Carter, the Mediator source generator |
+`Search.Indexing` is kept free of the platform so that another consumer of the index (the public Readers search) can
+share its analysis later.
 
 ## Dependency rules
 
-```
-Core  <-  UseCases  <-  Web
-  ^                      |
-  +---  Infrastructure <-+
-```
-
-- Core references nothing of the module. UseCases references Core only. Infrastructure references Core only.
+- Search.Indexing references nothing. UseCases references it only.
+- Infrastructure references UseCases (it implements `IPublishedContent`) and registers `ISearchIndex`.
 - Web references UseCases and Infrastructure and is the only place that wires them together (`ServiceConfigs`).
-- UseCases never touches EF Core: handlers get `IRepository<T>` / `IReadRepository<T>` (the platform registers EF
-  repositories for them) and query with specifications from Core.
 - Endpoints contain no logic: bind the request, `ISender.Send` a command or query, map the `Result` to HTTP.
-- Repositories save immediately (`AddAsync`, `UpdateAsync`, `DeleteAsync`); there is no unit of work. Domain events
-  (raised with `Raise(...)` in an aggregate, handled by an `IDomainEventHandler<T>`) go through the platform's
-  `TenantDbContext` dispatcher in the same save, not through the mediator.
-- Failures a caller should see are `Result` statuses: `NotFound` (404), `Forbidden` (403), `Unauthorized` (401),
-  `Conflict` (409), `Invalid` (400). A broken domain rule is a `DomainException`; `SearchProblemsFilter` turns it,
-  and EF concurrency conflicts, into 409 problems.
-- Optimistic concurrency: an aggregate that callers edit carries a `Version` (a concurrency token); edits and deletes
-  send back the version they read.
+- Only `TenantIndex` builds an index name; a request can never name one.
+- Callers never send query syntax to OpenSearch: `SearchQuery` builds every query from checked values.
 
 ### Rules that come from the platform
 
@@ -76,34 +56,11 @@ Core  <-  UseCases  <-  Web
   `IRuntimeModule`, which is Web, so endpoints live there.
 - **Check that it unloads.** After the module has served requests, `POST /api/admin/modules/search/unload` and
   then `GET /api/admin/modules/unloading` should come back empty within a few seconds.
+- **No runtime-wide serializer caches.** Deserialize module types with `ModuleJson.Web` (or a static of the module),
+  never `JsonSerializerOptions.Web`.
+- **No `IHttpClientFactory`** in the module's own container: its timers keep the module alive; use `ModuleHttp`.
 
-## Adding a feature
+## Changing the index
 
-A new action on notes, say "pin":
-
-1. **Core**: the rule on the aggregate, `Note.Pin(now)`, throwing `DomainException` when not allowed. A new query
-   shape is a specification in `NoteAggregate/Specifications`.
-2. **UseCases**: a folder `Notes/Pin/` with `PinNoteCommand` (`ICommand<Result<NoteDto>>`) and `PinNoteHandler`.
-   Add a permission to `SearchPermissions` if it needs a new one.
-3. **Web**: `Notes/Pin.cs`, an `IEndpoint` with a static `HandleAsync` that sends the command and returns
-   `Results<Ok<T>, ProblemHttpResult>`; then one line in `SearchRoutes`. Name it `Search_PinNote`: generated
-   clients take their method names from it.
-4. **Infrastructure**, if the model changed: the mapping in `Data/Config`, then a migration for every provider (see
-   the README) and `dotnet ef migrations has-pending-model-changes` per provider.
-5. **Client**: export the OpenAPI document again (README, "Building") and build: `SearchClient` gains
-   `PinNoteAsync`. Use it from a page in `Module.Search` (pages inherit `SearchPageBase`: `Api`, `RunAsync`,
-   readable errors).
-6. **Tests**: the rule in `UnitTests/Core`, the handler in `UnitTests/UseCases`, a new mapping or specification in
-   `IntegrationTests`.
-
-A new aggregate gets its own `<Name>Aggregate` folder in Core, a resource folder in UseCases and in Web, a `DbSet`
-and a configuration in Infrastructure, and a migration.
-
-Handlers are found by the Mediator source generator at compile time; there is nothing to register. Services that
-several handlers share are registered in `ServiceConfigs`.
-
-## Replacing the example
-
-Delete `Core/NoteAggregate`, `UseCases/Notes`, `Web/Notes`, `Infrastructure/Data/Config/NoteConfiguration.cs`, the
-`Notes` DbSet, the migrations and the note tests; add your aggregate the way the notes are built, update the
-permissions, the manifest's description and settings, and add an initial migration per provider.
+A change of mappings or analyzers raises `IndexDefinition.MappingVersion`. Existing tenants keep their old index until
+it is deleted and rebuilt (an alias swap is later work).

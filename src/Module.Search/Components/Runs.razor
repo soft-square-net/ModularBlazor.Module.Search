@@ -1,0 +1,15 @@
+@foreach (var run in Items)
+{
+  if (run.Match)
+  {
+    <mark>@run.Text</mark>
+  }
+  else
+  {
+    @run.Text
+  }
+}
+
+@code {
+  [Parameter, EditorRequired] public IReadOnlyList<TextRun> Items { get; set; } = [];
+}
