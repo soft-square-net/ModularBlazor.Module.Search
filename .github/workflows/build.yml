@@ -17,6 +17,19 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      # A disposable cluster for the integration tests (no security plugin, one node).
+      opensearch:
+        image: opensearchproject/opensearch:3.9.0
+        ports: ['9200:9200']
+        env:
+          discovery.type: single-node
+          DISABLE_SECURITY_PLUGIN: 'true'
+          DISABLE_INSTALL_DEMO_CONFIG: 'true'
+          OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+        options: >-
+          --health-cmd "curl -fs http://localhost:9200/_cluster/health"
+          --health-interval 5s --health-timeout 5s --health-retries 40
     env:
       # NuGet.Config reads the feed's token from here.
       GITHUB_PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
@@ -31,6 +44,8 @@ jobs:
         run: dotnet build ModularBlazor.Module.Search.slnx -c Release
 
       - name: Test
+        env:
+          SEARCH_TEST_OPENSEARCH: http://localhost:9200
         run: dotnet test ModularBlazor.Module.Search.slnx -c Release --no-build
 
       - uses: actions/upload-artifact@v4

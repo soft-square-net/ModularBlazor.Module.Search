@@ -2,11 +2,10 @@
   <Sdk Name="soft.square.net.ModularBlazor.Module.Sdk" />
 
   <!--
-    Use cases: one folder per use case (Notes/Create, Notes/Edit, ...), each a Mediator command or query and its
-    handler, returning an Ardalis Result. Also the module's permissions, settings and DTOs.
-    References Core only. The Module SDK compiles it against WebApi.SharedKernel, WebApi.Contracts and ASP.NET Core,
-    all provided by the host. Mediator.Abstractions and Ardalis.Result are private: copied into the module's output
-    and loaded in its own load context, so they unload with it.
+    Use cases: indexing a published post (Indexing/), the events that ask for it (Events/), searching (Query/), the
+    permissions, settings and DTOs. Each request is a Mediator command or query returning an Ardalis Result.
+    The index itself is Search.Indexing (private, BCL only). The Module SDK compiles this against WebApi.SharedKernel,
+    WebApi.Contracts and ASP.NET Core, all provided by the host; Mediator.Abstractions and Ardalis.Result are private.
     The name does not end in .Application, so the layer is set here.
   -->
 
@@ -20,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\WebApi.Modules.Search.Core\WebApi.Modules.Search.Core.csproj" />
+    <ProjectReference Include="..\Search.Indexing\Search.Indexing.csproj" />
   </ItemGroup>
 
 </Project>

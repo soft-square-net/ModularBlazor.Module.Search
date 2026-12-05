@@ -1,17 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Integration tests of Infrastructure: the SearchDbContext mappings and the specifications against a real
-       relational database (SQLite in memory), through the platform's repositories. -->
+  <!--
+    The module against a real OpenSearch, with a stand-in for Content's published side over HTTP: indexing, both
+    languages, tenant isolation, related posts, rebuild, and the unload of the module.
+    Set SEARCH_TEST_OPENSEARCH to a disposable cluster (e.g. http://localhost:9200); without it these tests are skipped.
+  -->
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.14" />
-    <!-- The host-shared data layer (EF Core, the platform repositories), which the module compiles against only. -->
+    <!-- The host-shared data layer, which the module compiles against only. -->
     <PackageReference Include="soft.square.net.WebApi.Data" Version="$(ModularBlazorPlatformVersion)" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\WebApi.Modules.Search.Infrastructure\WebApi.Modules.Search.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\WebApi.Modules.Search.UseCases\WebApi.Modules.Search.UseCases.csproj" />
+    <!-- Built first, not referenced: the unload test loads the module's build output the way the platform does. -->
+    <ProjectReference Include="..\..\src\WebApi.Modules.Search.Web\WebApi.Modules.Search.Web.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
   </ItemGroup>
 
 </Project>
