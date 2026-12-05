@@ -62,7 +62,8 @@ public sealed class PostIndexer(IPublishedContent content, ISearchIndex index, T
             IndexedAt = clock.GetUtcNow(),
             Title = words.Title,
             Summary = words.Summary,
-            Body = words.Body
+            Body = words.Body,
+            Credits = words.Credits
         };
     }
 

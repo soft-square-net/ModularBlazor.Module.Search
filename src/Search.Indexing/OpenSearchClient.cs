@@ -29,7 +29,13 @@ public sealed class OpenSearchClient : ISearchIndex
     {
         using (var head = await SendAsync(HttpMethod.Head, $"_alias/{alias}", null, ct))
         {
-            if (head.IsSuccessStatusCode) return;
+            if (head.IsSuccessStatusCode)
+            {
+                // Changes nothing when the index already has them.
+                using var added = await SendAsync(HttpMethod.Put, $"{alias}/_mapping", Body(IndexDefinition.AddedFields()), ct);
+                if (!added.IsSuccessStatusCode) throw await FailureAsync($"Updating the mapping of {alias}", added, ct);
+                return;
+            }
             if (head.StatusCode != HttpStatusCode.NotFound) throw await FailureAsync($"Reading alias {alias}", head, ct);
         }
         using var put = await SendAsync(HttpMethod.Put, IndexNames.Index(alias, IndexDefinition.MappingVersion),

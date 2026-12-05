@@ -1,6 +1,8 @@
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using soft.square.net.Search.Indexing;
 using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Modules.Search.Infrastructure.Http;
 using soft.square.net.WebApi.Modules.Search.Tests;
@@ -188,6 +190,34 @@ public sealed class SearchEndToEndTests : IAsyncLifetime
         (await FindAsync("acme", "river")).ShouldBeEmpty();
         (await FindAsync("acme", "dam")).ShouldHaveSingleItem();
         (await FindAsync("acme", "festival")).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task A_credited_name_finds_the_post_but_is_not_in_its_snippet()
+    {
+        await PublishAsync("acme", "river", Fixtures.Post("river", "en", "The river floods the villages",
+            "Farmers were evacuated after heavy rains.", authors: ["Newsroom"]));
+
+        var byText = (await FindAsync("acme", "farmers", "en")).ShouldHaveSingleItem();
+        string.Concat(byText.Snippet.Select(r => r.Text)).ShouldNotContain("Newsroom");
+        (await FindAsync("acme", "newsroom", "en")).ShouldHaveSingleItem();
+        (await FindAsync("acme", "newsroom")).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task An_index_made_without_credits_gets_the_field_in_place()
+    {
+        var alias = Fixtures.Index("acme", _prefix).Alias;
+        var old = IndexDefinition.Build(alias);
+        old["mappings"]!["properties"]!.AsObject().Remove("credits");
+        using var http = new HttpClient();
+        (await http.PutAsync(new Uri(new Uri(TestCluster.Url), IndexNames.Index(alias, IndexDefinition.MappingVersion)),
+            new StringContent(old.ToJsonString(), Encoding.UTF8, "application/json"), Ct)).EnsureSuccessStatusCode();
+
+        await PublishAsync("acme", "river", Fixtures.Post("river", "en", "The river floods the villages", "Update.",
+            authors: ["Newsroom"]));
+
+        (await FindAsync("acme", "newsroom", "en")).ShouldHaveSingleItem();
     }
 
     [Fact]

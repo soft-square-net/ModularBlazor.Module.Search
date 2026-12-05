@@ -7,6 +7,15 @@ namespace soft.square.net.WebApi.Modules.Search.UnitTests.Indexing;
 public sealed class PostTextTests
 {
     [Fact]
+    public void Who_is_credited_is_kept_apart_from_the_text()
+    {
+        var words = PostText.Read(Fixtures.Post("p1", "en", "Title", "The text.", authors: ["Newsroom", "Sam Doe"]));
+
+        words.Credits.ShouldBe("Newsroom\nSam Doe");
+        words.Body.ShouldBe("The text.");
+    }
+
+    [Fact]
     public void Title_summary_and_text_are_read_without_markup_ids_or_addresses()
     {
         var post = Fixtures.Post("p1", "en", "Headline", "unused") with

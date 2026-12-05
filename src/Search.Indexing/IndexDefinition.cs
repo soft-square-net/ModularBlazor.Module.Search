@@ -12,6 +12,23 @@ public static class IndexDefinition
     /// <summary>Raised when the mapping or the analysis changes: a new index, then the alias moves to it.</summary>
     public const int MappingVersion = 1;
 
+    /// <summary>
+    /// Fields added since version 1. An index made without them gets them in place (a new field needs no new index);
+    /// its documents have them after a rebuild.
+    /// </summary>
+    public static JsonObject AddedFields() => new() { ["properties"] = new JsonObject { ["credits"] = Text() } };
+
+    private static JsonObject Text() => new()
+    {
+        ["type"] = "text",
+        ["analyzer"] = "folded",
+        ["fields"] = new JsonObject
+        {
+            ["ar"] = new JsonObject { ["type"] = "text", ["analyzer"] = "ar_light" },
+            ["en"] = new JsonObject { ["type"] = "text", ["analyzer"] = "en_light" }
+        }
+    };
+
     public static JsonObject Build(string alias)
     {
         // Applied before the tokenizer, so every analyzer folds the same way.
@@ -28,17 +45,6 @@ public static class IndexDefinition
             ["char_filter"] = new JsonArray("strip_marks", "fold_chars"),
             ["tokenizer"] = "standard",
             ["filter"] = new JsonArray(filters.Select(f => (JsonNode)f).ToArray())
-        };
-
-        JsonObject Text() => new()
-        {
-            ["type"] = "text",
-            ["analyzer"] = "folded",
-            ["fields"] = new JsonObject
-            {
-                ["ar"] = new JsonObject { ["type"] = "text", ["analyzer"] = "ar_light" },
-                ["en"] = new JsonObject { ["type"] = "text", ["analyzer"] = "en_light" }
-            }
         };
 
         JsonObject Keyword() => new() { ["type"] = "keyword" };
@@ -104,7 +110,8 @@ public static class IndexDefinition
                     ["title"] = Text(),
                     ["summary"] = Text(),
                     ["keywords"] = Text(),
-                    ["body"] = Text()
+                    ["body"] = Text(),
+                    ["credits"] = Text()
                 }
             }
         };

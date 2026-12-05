@@ -9,7 +9,7 @@ public sealed class SearchUnavailableException(string message, Exception? inner 
 /// <summary>The index calls the module makes. Every call names one alias: a tenant's (<see cref="IndexNames"/>).</summary>
 public interface ISearchIndex
 {
-    /// <summary>Creates the alias's index with <see cref="IndexDefinition"/> unless the alias exists.</summary>
+    /// <summary>Creates the alias's index with <see cref="IndexDefinition"/>, or brings an existing one's fields up to date.</summary>
     Task EnsureAsync(string alias, CancellationToken ct);
 
     /// <summary>
