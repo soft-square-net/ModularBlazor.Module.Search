@@ -24,6 +24,8 @@ public sealed record SearchDocument
     [JsonPropertyName("summary")] public string? Summary { get; init; }
     [JsonPropertyName("keywords")] public IReadOnlyList<string> Keywords { get; init; } = [];
     [JsonPropertyName("body")] public string Body { get; init; } = "";
+    /// <summary>Who the post credits (author and the like): matched like the text, never part of a snippet.</summary>
+    [JsonPropertyName("credits")] public string Credits { get; init; } = "";
 
     public static string IdOf(string publicId, string culture) => $"{publicId}:{culture}";
 }

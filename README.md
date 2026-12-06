@@ -20,7 +20,10 @@ English and Arabic.
 ### What is indexed
 
 Published posts only, one document per language: the title, summary, the text of the post's fields and blocks, and the
-names of its Keywords concepts. The module reads them from Content's anonymous endpoints
+names of its Keywords concepts. The people a
+post credits (author, editor, byline and the like) are indexed in a field of their own: a search finds them, but they are
+not part of a snippet. An index made before this field existed gets it at the next write; run a rebuild to move the
+names of already indexed posts out of their text. The module reads them from Content's anonymous endpoints
 (`GET /api/content/public/{publicId}?culture=` and `GET /api/content/public`), so it can never hold more than any
 reader may see. Drafts and library contents are not indexed.
 

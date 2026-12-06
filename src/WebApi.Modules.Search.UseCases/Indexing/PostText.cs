@@ -7,7 +7,8 @@ namespace soft.square.net.WebApi.Modules.Search.UseCases.Indexing;
 
 /// <summary>
 /// The words of a published post document (<c>{ schemaId, content, style, children }</c>): the title, the summary and
-/// the rest of the text, whatever the post kind's fields are. Only text is kept: ids, addresses, numbers and dates are
+/// the rest of the text, whatever the post kind's fields are. The people it credits are kept apart: they are searched,
+/// but a snippet of the text must not open with a name. Only text is kept: ids, addresses, numbers and dates are
 /// left out, markup is removed. Styles are not content and are never read.
 /// </summary>
 public static partial class PostText
@@ -19,19 +20,24 @@ public static partial class PostText
     private static readonly string[] TitleKeys = ["headline", "title", "name"];
     private static readonly string[] SummaryKeys = ["description", "summary", "standfirst", "excerpt"];
 
+    /// <summary>Fields of the post that name who made it.</summary>
+    private static readonly string[] CreditKeys =
+        ["author", "byline", "editor", "creator", "contributor", "publisher", "credit", "creditText"];
+
     /// <summary>Values that name things rather than say them.</summary>
     private static readonly HashSet<string> Skipped = new(StringComparer.OrdinalIgnoreCase)
     {
         "anchor", "url", "href", "src", "slug", "id", "itemId", "mediaId", "fileId", "language", "format", "layout", "variant"
     };
 
-    public sealed record Words(string Title, string? Summary, string Body);
+    public sealed record Words(string Title, string? Summary, string Body, string Credits);
 
     public static Words Read(PublishedPost post)
     {
         var document = post.Document;
         string? title = null, summary = null;
         var used = new HashSet<string>(StringComparer.Ordinal);
+        var credits = new StringBuilder();
         if (document.ValueKind == JsonValueKind.Object && document.TryGetProperty("content", out var root)
             && root.ValueKind == JsonValueKind.Object)
         {
@@ -45,12 +51,18 @@ public static partial class PostText
                 summary = description.Text;
                 used.Add(description.Key);
             }
+            foreach (var key in CreditKeys)
+                if (root.TryGetProperty(key, out var credited))
+                {
+                    Value(credited, credits, 0);
+                    used.Add(key);
+                }
         }
 
         var body = new StringBuilder();
         Node(document, used, body, 0);
         if (body.Length == 0 && !string.IsNullOrWhiteSpace(post.Body)) Add(body, post.Body);
-        return new Words(title ?? post.Title, summary, Cut(body.ToString()));
+        return new Words(title ?? post.Title, summary, Cut(body.ToString()), Cut(credits.ToString()));
     }
 
     private static (string Key, string Text)? Pick(JsonElement content, string[] keys)

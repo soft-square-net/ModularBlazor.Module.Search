@@ -20,7 +20,8 @@ public static class Fixtures
 
     /// <summary>A published post as Content serves it in one language.</summary>
     public static PublishedPost Post(string publicId, string language, string title, string text, int id = 1,
-        string? summary = null, string[]? languages = null, string original = "en", PublishedConcept[]? concepts = null) => new()
+        string? summary = null, string[]? languages = null, string original = "en", PublishedConcept[]? concepts = null,
+        string[]? authors = null) => new()
     {
         Id = id,
         PublicId = publicId,
@@ -35,7 +36,7 @@ public static class Fixtures
         Document = JsonSerializer.SerializeToElement(new
         {
             schemaId = "0f9a1c7e-0000-4000-8000-000000000001",
-            content = new { title, description = summary },
+            content = new { author = authors ?? [], title, description = summary },
             children = new object[] { new { content = new { text = $"<p>{text}</p>" } } }
         })
     };

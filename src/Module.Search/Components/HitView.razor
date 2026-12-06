@@ -3,10 +3,10 @@
 @* One post found: its title and a piece of its text with the matched words marked, as text (never as HTML). *@
 
 <article class="ms-hit" lang="@Hit.Culture" dir="@Direction">
-  <h3 class="mud-typography mud-typography-subtitle1 ms-title"><Runs Items="Hit.Title" /></h3>
+  <h3 class="mud-typography mud-typography-subtitle1 ms-title" dir="@DirectionOf(Hit.Title)"><Runs Items="Hit.Title" /></h3>
   @if (Hit.Snippet.Count > 0)
   {
-    <p class="mud-typography mud-typography-body2"><Runs Items="Hit.Snippet" /></p>
+    <p class="mud-typography mud-typography-body2" dir="@DirectionOf(Hit.Snippet)"><Runs Items="Hit.Snippet" /></p>
   }
   <p class="mud-typography mud-typography-caption ms-muted ms-meta">
     <span>@Hit.Culture</span>
@@ -24,4 +24,17 @@
 
   private string Direction =>
     Hit.Culture.Split('-')[0] is "ar" or "fa" or "he" or "ur" ? "rtl" : "ltr";
+
+  // A title or snippet reads the way most of its letters do: an untranslated field shows in the post's own language.
+  // Not dir="auto", which follows the first letter and so misreads Arabic that opens with a Latin name.
+  private string DirectionOf(IReadOnlyList<TextRun> runs)
+  {
+    int letters = 0, rightToLeft = 0;
+    foreach (var letter in runs.SelectMany(r => r.Text).Where(char.IsLetter))
+    {
+      letters++;
+      if (letter is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFF') rightToLeft++;
+    }
+    return letters == 0 ? Direction : rightToLeft * 2 >= letters ? "rtl" : "ltr";
+  }
 }

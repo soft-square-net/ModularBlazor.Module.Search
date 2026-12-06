@@ -39,7 +39,7 @@ public static class SearchQuery
             var match = new JsonObject
             {
                 ["query"] = search.Text,
-                ["fields"] = new JsonArray($"title{stem}^3", $"keywords{stem}^2", $"summary{stem}^2", $"body{stem}"),
+                ["fields"] = new JsonArray($"title{stem}^3", $"keywords{stem}^2", $"summary{stem}^2", $"body{stem}", $"credits{stem}"),
                 ["type"] = fuzzy ? "best_fields" : "cross_fields",
                 ["minimum_should_match"] = "3<75%"
             };
@@ -55,7 +55,7 @@ public static class SearchQuery
             ["multi_match"] = new JsonObject
             {
                 ["query"] = search.Text, ["type"] = "phrase", ["boost"] = 2,
-                ["fields"] = new JsonArray("title^4", "keywords^2", "summary^2", "body")
+                ["fields"] = new JsonArray("title^4", "keywords^2", "summary^2", "body", "credits")
             }
         });
 
@@ -107,9 +107,9 @@ public static class SearchQuery
         {
             ["more_like_this"] = new JsonObject
             {
-                ["fields"] = new JsonArray($"title{stem}", $"summary{stem}", $"body{stem}", $"keywords{stem}"),
+                ["fields"] = new JsonArray($"title{stem}", $"summary{stem}", $"body{stem}", $"keywords{stem}", $"credits{stem}"),
                 ["like"] = new JsonArray(
-                    $"{source.Title}\n{source.Summary}\n{string.Join(' ', source.Keywords)}\n{Start(source.Body, 4000)}"),
+                    $"{source.Title}\n{source.Summary}\n{string.Join(' ', source.Keywords)}\n{source.Credits}\n{Start(source.Body, 4000)}"),
                 ["min_term_freq"] = 1,
                 ["min_doc_freq"] = 1,
                 ["max_query_terms"] = 40,
