@@ -24,4 +24,11 @@ public static class IndexNames
     }
 
     public static string Index(string alias, int version) => $"{alias}-v{version}";
+
+    /// <summary>The alias of the index a rebuild fills behind the live one; it becomes the live alias when the rebuild ends.</summary>
+    public static string Next(string alias) => $"{alias}-next";
+
+    /// <summary>The generation in an index name made by <see cref="Index"/>; null for any other name.</summary>
+    public static int? Generation(string alias, string index) =>
+        index.StartsWith(alias + "-v", StringComparison.Ordinal) && int.TryParse(index.AsSpan(alias.Length + 2), out var n) && n > 0 ? n : null;
 }

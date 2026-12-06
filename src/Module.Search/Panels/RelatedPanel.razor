@@ -1,0 +1,170 @@
+@inherits SearchPageBase
+@implements IDisposable
+@using soft.square.net.Module.Search.Placement
+@inject IStudioHandles Studios
+
+@*
+  "Related" in the Content Designer studio (dock panel, context content.post): the published posts like the open one, by
+  words, keywords and (when the index has vectors) meaning (POST /api/search/related). Choose some and place them as a
+  related-links block into the selected part of the design. The block goes in through the studio's handle (IStudioHandles):
+  one Undo step, refused with a reason when the user may not arrange the post or the studio cannot place blocks.
+  Search never writes the post's values: this is the design's own change.
+*@
+
+<div class="ms-panel">
+  @if (PostId is null)
+  {
+    <p class="ms-muted ms-small">@L["Open a post to see related posts."]</p>
+  }
+  else
+  {
+    <div class="ms-panel-bar">
+      <span class="ms-small ms-muted">@(_studio is null ? L["Language: the post's"] : L["Language: {0}", _studio.Culture])</span>
+      <button type="button" class="mud-button-root mud-button-text mud-button-primary mud-button-small" disabled="@Busy" @onclick="LoadAsync">
+        @L["Refresh"]
+      </button>
+    </div>
+
+    @if (Error is not null)
+    {
+      <p class="ms-error ms-small" role="alert">@Error</p>
+    }
+
+    @if (_notPublished)
+    {
+      <p class="ms-muted ms-small">@L["This post is not published yet, so Search has nothing to compare it with."]</p>
+    }
+    else if (_posts is not null)
+    {
+      @if (_posts.Count == 0)
+      {
+        <p class="ms-muted ms-small">@L["No related posts."]</p>
+      }
+      else
+      {
+        <ul class="ms-panel-list" aria-label="@L["Related posts"]">
+          @foreach (var post in _posts)
+          {
+            <li @key="@($"{post.PublicId}:{post.Culture}")">
+              <label class="ms-panel-item">
+                <input type="checkbox" checked="@_chosen.Contains(post.PublicId)" @onchange="e => Toggle(post.PublicId, e.Value is true)" />
+                <span dir="auto"><Runs Items="post.Title" /></span>
+              </label>
+            </li>
+          }
+        </ul>
+
+        <div class="ms-panel-place">
+          @if (_studio is null)
+          {
+            <p class="ms-muted ms-small">@L["The design is not open yet."]</p>
+          }
+          else if (_studio.Selection is null)
+          {
+            <p class="ms-muted ms-small">@L["Select the part of the design to place them in."]</p>
+          }
+          <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-small"
+                  disabled="@(Busy || _studio?.Selection is null || _chosen.Count == 0)" @onclick="PlaceAsync">
+            @L["Place {0} as related links", _chosen.Count]
+          </button>
+        </div>
+      }
+    }
+  }
+</div>
+
+@code {
+  [Parameter] public ContributionContext? Context { get; set; }
+
+  private IReadOnlyList<SearchHit>? _posts;
+  private readonly HashSet<string> _chosen = [];
+  private IStudioHandle? _studio;
+  private string? _loadedFor;
+  private string? _culture;
+  private bool _notPublished;
+
+  private int? PostId => Context?.ContextValue is { } value && int.TryParse(value, out var id) ? id : null;
+
+  protected override async Task OnParametersSetAsync()
+  {
+    Studios.Changed -= Rebind;
+    Studios.Changed += Rebind;
+    Bind();
+    if (PostId is { } id && _loadedFor != $"{id}")
+    {
+      _loadedFor = $"{id}";
+      await LoadAsync();
+    }
+  }
+
+  /// <summary>The studio session of this post, if the studio has registered it; its changes (selection, culture) redraw the panel.</summary>
+  private void Bind()
+  {
+    var found = PostId is { } id ? Studios.Find("contentdesigner", id.ToString()) : null;
+    if (ReferenceEquals(found, _studio)) return;
+    if (_studio is not null) _studio.Changed -= StudioChanged;
+    _studio = found;
+    if (_studio is not null) _studio.Changed += StudioChanged;
+  }
+
+  private void Rebind() => _ = InvokeAsync(() =>
+  {
+    Bind();
+    StateHasChanged();
+  });
+
+  private void StudioChanged() => _ = InvokeAsync(async () =>
+  {
+    // The post shown in another language: its related posts are those of that language.
+    if (_studio is not null && _culture is not null && !string.Equals(_studio.Culture, _culture, StringComparison.OrdinalIgnoreCase))
+      await LoadAsync();
+    StateHasChanged();
+  });
+
+  private async Task LoadAsync()
+  {
+    if (PostId is not { } id) return;
+    _culture = _studio?.Culture;
+    _notPublished = false;
+    _chosen.Clear();
+    await RunAsync(async () =>
+    {
+      try
+      {
+        _posts = await Api.RelatedAsync(new RelatedBody { PostId = id, Culture = _culture, Take = 8 });
+      }
+      catch (SearchApiException e) when (e.StatusCode == 404)
+      {
+        _posts = null;
+        _notPublished = true;
+      }
+    }, toast: false);
+  }
+
+  private void Toggle(string publicId, bool on)
+  {
+    if (on && _chosen.Count < RelatedPlacement.MaxLinks) _chosen.Add(publicId);
+    else _chosen.Remove(publicId);
+  }
+
+  private async Task PlaceAsync()
+  {
+    if (_studio?.Selection is not { } container || _posts is null) return;
+    var picked = _posts.Where(p => _chosen.Contains(p.PublicId)).ToList();
+    // The studio decides: refused when the user may not arrange the post (forbidden), when the design changed, or when it
+    // cannot place blocks yet (unsupported). The reason is shown as it is.
+    var result = await RelatedPlacement.PlaceAsync(_studio, container, picked, L["Add related posts"]);
+    if (result.Applied)
+    {
+      _chosen.Clear();
+      await MudTail.ToastAsync(L["Placed {0} related posts. Undo takes them out again.", picked.Count], "success");
+    }
+    else await MudTail.ToastAsync(result.Reason ?? L["The studio did not place them."], "warning");
+  }
+
+  public void Dispose()
+  {
+    Studios.Changed -= Rebind;
+    if (_studio is not null) _studio.Changed -= StudioChanged;
+  }
+}

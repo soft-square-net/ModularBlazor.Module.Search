@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using soft.square.net.WebApi.Modules.Search.UseCases;
 using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Modules.Search.Tests;
 using soft.square.net.WebApi.Modules.Search.UseCases.Events;
@@ -14,11 +16,12 @@ public sealed class PostIndexerTests
     private IReadOnlyList<SearchDocument>? _written;
 
     public PostIndexerTests() =>
-        _index.ReplacePostAsync("mb-acme-docs", "p1", Arg.Do<IReadOnlyList<SearchDocument>>(d => _written = d), Arg.Any<CancellationToken>())
+        _index.ReplacePostAsync("mb-acme-docs", "p1", Arg.Do<IReadOnlyList<SearchDocument>>(d => _written = d), Arg.Any<WriteTarget>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
 
     private PostIndexer Indexer() =>
-        new(_content, _index, Fixtures.Index("acme"), TimeProvider.System, NullLoggerFactory.Instance);
+        new(_content, _index, Fixtures.Index("acme"), Fixtures.NoEmbedder, Options.Create(new SearchOptions()), TimeProvider.System,
+            NullLoggerFactory.Instance);
 
     private void Serves(string? culture, PublishedPost? post) =>
         _content.GetAsync("p1", culture, Arg.Any<CancellationToken>()).Returns(Task.FromResult(post));
@@ -36,7 +39,7 @@ public sealed class PostIndexerTests
         _written![0].Keywords.ShouldBe(["Water", "H2O"]);
         _written![1].Keywords.ShouldBe(["ماء"]);
         _written![1].ConceptIds.ShouldBe(["c1"]);
-        await _index.Received(1).EnsureAsync("mb-acme-docs", Arg.Any<CancellationToken>());
+        await _index.Received(1).EnsureAsync("mb-acme-docs", Arg.Any<EmbeddingSpec?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -47,7 +50,7 @@ public sealed class PostIndexerTests
         (await Indexer().SyncAsync("p1", TestContext.Current.CancellationToken)).ShouldBeFalse();
 
         _written!.ShouldBeEmpty();
-        await _index.DidNotReceive().EnsureAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _index.DidNotReceive().EnsureAsync(Arg.Any<string>(), Arg.Any<EmbeddingSpec?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -61,6 +64,6 @@ public sealed class PostIndexerTests
         await Should.ThrowAsync<ContentUnavailableException>(() =>
             new PublicationHandler(Indexer()).HandleAsync(envelope, TestContext.Current.CancellationToken));
 
-        await _index.DidNotReceiveWithAnyArgs().ReplacePostAsync(default!, default!, default!, TestContext.Current.CancellationToken);
+        await _index.DidNotReceiveWithAnyArgs().ReplacePostAsync(default!, default!, default!, default, TestContext.Current.CancellationToken);
     }
 }

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using soft.square.net.WebApi.Modules.Search.Tests;
 using soft.square.net.WebApi.Modules.Search.UseCases;
@@ -12,7 +13,8 @@ public sealed class SearchPostsTests
     private readonly ISearchIndex _index = Substitute.For<ISearchIndex>();
     private readonly List<(string Alias, JsonObject Body)> _calls = [];
 
-    private SearchPostsHandler Handler() => new(_index, Fixtures.Index("acme"), Options.Create(new SearchOptions()));
+    private SearchPostsHandler Handler() => new(_index, Fixtures.Index("acme"), Fixtures.NoEmbedder, new(_index, TimeProvider.System), Options.Create(new SearchOptions()),
+        NullLoggerFactory.Instance);
 
     private async Task<Result<SearchPage>> SearchAsync(SearchPostsQuery query, params int[] totals)
     {

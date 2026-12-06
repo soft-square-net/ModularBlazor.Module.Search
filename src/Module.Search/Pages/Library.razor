@@ -42,6 +42,10 @@
   {
     <p class="mud-typography mud-typography-body2 ms-muted" role="status">
       @(_result.Total == 0 ? L["Nothing found."] : L["Posts found: {0}", _result.Total])
+      @if (_result.Mode == "hybrid")
+      {
+        <span> · @L["Ranked by words and by meaning."]</span>
+      }
     </p>
 
     <ul class="ms-results">
@@ -89,6 +93,27 @@
     <p class="mud-typography mud-typography-body2 ms-muted">
       @L["Posts are indexed as they are published. Rebuild after installing the module or restoring OpenSearch (needs search.admin)."]
     </p>
+    @if (_status is { } status)
+    {
+      <p class="mud-typography mud-typography-body2 ms-muted" role="status">
+        @if (status.EmbedderModel is null)
+        {
+          @L["Search by meaning is off: searches use words only."]
+        }
+        else
+        {
+          @L["Search by meaning is on (model {0}): {1} of {2} posts have vectors.", status.EmbedderModel, status.Vectors, status.Documents]
+        }
+      </p>
+      @if (status.RebuildNeeded && status.EmbedderModel is not null)
+      {
+        <p class="mud-typography mud-typography-body2 ms-error" role="status">@L["The index needs a rebuild to use the embedding model {0}. Searches go on meanwhile.", status.EmbedderModel]</p>
+      }
+      else if (status.RebuildNeeded)
+      {
+        <p class="mud-typography mud-typography-body2 ms-error" role="status">@L["The index holds vectors that are no longer wanted. Rebuild it to drop them."]</p>
+      }
+    }
     <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" disabled="@Busy" @onclick="ReindexAsync">
       @L["Rebuild the index"]
     </button>
@@ -112,6 +137,22 @@
   private string? _relatedTo;
   private IReadOnlyList<SearchHit>? _related;
   private string? _progress;
+  private SearchStatus? _status;
+
+  /// <summary>Who may rebuild may also see how the index stands; for anyone else the call is refused and the section stays plain.</summary>
+  protected override async Task OnInitializedAsync() => await LoadStatusAsync();
+
+  private async Task LoadStatusAsync()
+  {
+    try
+    {
+      _status = await Api.StatusAsync();
+    }
+    catch (Exception)
+    {
+      _status = null;
+    }
+  }
 
   private int LastPage => _result is null ? 1 : Math.Clamp((_result.Total + PageSize - 1) / PageSize, 1, MaxDepth / PageSize);
 
@@ -164,5 +205,6 @@
       while (cursor is not null);
     });
     _progress = done ? L["The index is rebuilt: {0} indexed, {1} removed.", indexed, removed].Value : null;
+    await LoadStatusAsync();
   }
 }

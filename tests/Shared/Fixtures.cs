@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using soft.square.net.WebApi.Modules.Search.UseCases.Embedding;
 using soft.square.net.WebApi.Modules.Search.UseCases;
 using soft.square.net.WebApi.Modules.Search.UseCases.Indexing;
 
@@ -15,6 +17,9 @@ public sealed class FixedTenant(string id) : ITenantContext
 
 public static class Fixtures
 {
+    /// <summary>No embedding endpoint: the module as it was in S1, BM25 only.</summary>
+    public static IEmbedder NoEmbedder { get; } = new Embedder(null, Options.Create(new SearchOptions()), TimeProvider.System, NullLoggerFactory.Instance);
+
     public static TenantIndex Index(string tenant, string prefix = "mb") =>
         new(new FixedTenant(tenant), Options.Create(new SearchOptions { IndexPrefix = prefix }));
 

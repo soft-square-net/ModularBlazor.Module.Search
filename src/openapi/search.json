@@ -2,8 +2,8 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Search",
-    "description": "Full-text search of published posts, in Arabic and English, with related posts.",
-    "version": "0.1.0"
+    "description": "Full-text search of published posts, in Arabic and English, with related posts, and (with an embedding model) search by meaning.",
+    "version": "0.2.0"
   },
   "servers": [
     {
@@ -16,7 +16,7 @@
         "tags": [
           "Search"
         ],
-        "summary": "Published posts matching a text (BM25), a page at a time; in one language, or all with one hit per post.",
+        "summary": "Published posts matching a text (BM25, fused with the nearest by meaning when the index has vectors; mode bm25 leaves them out), a page at a time; in one language, or all with one hit per post.",
         "operationId": "Search_Query",
         "requestBody": {
           "content": {
@@ -47,7 +47,7 @@
         "tags": [
           "Search"
         ],
-        "summary": "Published posts like one post: similar text, and Keywords concepts both name.",
+        "summary": "Published posts like one post: similar text, Keywords concepts both name, and (with vectors) the nearest by meaning.",
         "operationId": "Search_Related",
         "requestBody": {
           "content": {
@@ -69,6 +69,37 @@
                   "items": {
                     "$ref": "#/components/schemas/SearchHit"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/search/similar-text": {
+      "post": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "Published passages and posts close to a text (a draft): capped in number and length, for grounding a writer's draft. The text is never stored or logged.",
+        "operationId": "Search_SimilarText",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimilarTextBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarTextResult"
                 }
               }
             }
@@ -100,6 +131,27 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReindexStep"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/search/status": {
+      "get": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "The tenant's index (its generation, documents, vectors and model), the configured embedding model, and whether a rebuild is needed.",
+        "operationId": "Search_Status",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchStatus"
                 }
               }
             }
@@ -171,6 +223,12 @@
             "type": "integer",
             "format": "int32",
             "default": 5
+          },
+          "mode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -213,6 +271,12 @@
             "type": "integer",
             "format": "int32",
             "default": 20
+          },
+          "mode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -283,7 +347,8 @@
           "page",
           "pageSize",
           "total",
-          "items"
+          "items",
+          "mode"
         ],
         "type": "object",
         "properties": {
@@ -303,6 +368,252 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SearchHit"
+            }
+          },
+          "mode": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchStatus": {
+        "required": [
+          "indexed",
+          "generation",
+          "mode",
+          "indexModel",
+          "indexDimensions",
+          "embedderModel",
+          "embedderError",
+          "rebuildNeeded",
+          "rebuilding",
+          "documents",
+          "vectors",
+          "passages"
+        ],
+        "type": "object",
+        "properties": {
+          "indexed": {
+            "type": "boolean"
+          },
+          "generation": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "indexModel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "indexDimensions": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "embedderModel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "embedderError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rebuildNeeded": {
+            "type": "boolean"
+          },
+          "rebuilding": {
+            "type": "boolean"
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "vectors": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "passages": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SimilarPassage": {
+        "required": [
+          "publicId",
+          "postId",
+          "culture",
+          "title",
+          "permalink",
+          "ordinal",
+          "text",
+          "score"
+        ],
+        "type": "object",
+        "properties": {
+          "publicId": {
+            "type": "string"
+          },
+          "postId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "culture": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "permalink": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ordinal": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "text": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "SimilarPost": {
+        "required": [
+          "publicId",
+          "postId",
+          "culture",
+          "kind",
+          "title",
+          "permalink",
+          "publishedAt",
+          "score"
+        ],
+        "type": "object",
+        "properties": {
+          "publicId": {
+            "type": "string"
+          },
+          "postId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "culture": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "permalink": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "SimilarTextBody": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "culture": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "maxPassages": {
+            "type": "integer",
+            "format": "int32",
+            "default": 5
+          },
+          "maxPosts": {
+            "type": "integer",
+            "format": "int32",
+            "default": 5
+          },
+          "maxPassageChars": {
+            "type": "integer",
+            "format": "int32",
+            "default": 600
+          },
+          "maxTotalChars": {
+            "type": "integer",
+            "format": "int32",
+            "default": 4000
+          },
+          "excludePublicId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SimilarTextResult": {
+        "required": [
+          "mode",
+          "culture",
+          "passages",
+          "posts"
+        ],
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "culture": {
+            "type": "string"
+          },
+          "passages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimilarPassage"
+            }
+          },
+          "posts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimilarPost"
             }
           }
         }

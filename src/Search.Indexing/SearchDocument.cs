@@ -7,11 +7,14 @@ public sealed record SearchDocument
 {
     public const string Published = "published";
 
+    /// <summary><see cref="DocType"/> of a passage: a piece of a post's text, kept to ground a writer's draft. Posts carry no type.</summary>
+    public const string Passage = "passage";
+
     [JsonPropertyName("publicId")] public required string PublicId { get; init; }
     [JsonPropertyName("postId")] public required int PostId { get; init; }
     /// <summary>The language of this document's text, lower case (<c>ar</c>, <c>en</c>, <c>en-gb</c>).</summary>
     [JsonPropertyName("culture")] public required string Culture { get; init; }
-    [JsonPropertyName("docId")] public string DocId => IdOf(PublicId, Culture);
+    [JsonPropertyName("docId")] public string DocId => Ordinal is { } n ? PassageIdOf(PublicId, Culture, n) : IdOf(PublicId, Culture);
     [JsonPropertyName("kind")] public string Kind { get; init; } = "";
     [JsonPropertyName("status")] public string Status { get; init; } = Published;
     [JsonPropertyName("categoryId")] public string? CategoryId { get; init; }
@@ -27,5 +30,16 @@ public sealed record SearchDocument
     /// <summary>Who the post credits (author and the like): matched like the text, never part of a snippet.</summary>
     [JsonPropertyName("credits")] public string Credits { get; init; } = "";
 
+    /// <summary>Null for a post's document; <see cref="Passage"/> for one of its passages (then <see cref="Body"/> is the passage).</summary>
+    [JsonPropertyName("docType"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? DocType { get; init; }
+    /// <summary>A passage's position in the post's text, from 0.</summary>
+    [JsonPropertyName("ordinal"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Ordinal { get; init; }
+    /// <summary>The text's embedding, when the index holds vectors (<see cref="IndexState.Vectors"/>) and the embedder answered.</summary>
+    [JsonPropertyName("embedding"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public float[]? Embedding { get; init; }
+    /// <summary>The model that made <see cref="Embedding"/>: a query only compares vectors of its own model.</summary>
+    [JsonPropertyName("embeddingModel"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? EmbeddingModel { get; init; }
+
     public static string IdOf(string publicId, string culture) => $"{publicId}:{culture}";
+
+    public static string PassageIdOf(string publicId, string culture, int ordinal) => $"{publicId}:{culture}:p{ordinal}";
 }

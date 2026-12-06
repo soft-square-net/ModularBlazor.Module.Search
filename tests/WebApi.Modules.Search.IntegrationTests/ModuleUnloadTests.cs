@@ -30,11 +30,12 @@ public sealed class ModuleUnloadTests
         File.Exists(Path.Combine(output, $"{Root}.Infrastructure.dll")).ShouldBeTrue($"Build the module first: {output}");
         var prefix = $"u{Guid.NewGuid():N}"[..13];
         using var content = new FakeContent();
-        content.Posts[("acme", "river")] = [Fixtures.Post("river", "en", "The river floods", "Heavy rains.")];
+        using var ollama = new FakeOllama();
+        content.Posts[("acme", "river")] = [Fixtures.Post("river", "en", "The river floods", "Heavy rains fell all night and the river flooded the villages, farmers were evacuated and the dam was opened.")];
 
         try
         {
-            var context = await LoadUseAndUnloadAsync(output, cluster, content.Url, prefix);
+            var context = await LoadUseAndUnloadAsync(output, cluster, content.Url, ollama.Url, prefix);
 
             for (var i = 0; context.IsAlive && i < 40; i++)
             {
@@ -52,7 +53,7 @@ public sealed class ModuleUnloadTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task<WeakReference> LoadUseAndUnloadAsync(string output, string cluster, string contentUrl, string prefix)
+    private static async Task<WeakReference> LoadUseAndUnloadAsync(string output, string cluster, string contentUrl, string ollamaUrl, string prefix)
     {
         var context = new ModuleContext(output);
         var infrastructure = context.LoadFromAssemblyPath(Path.Combine(output, $"{Root}.Infrastructure.dll"));
@@ -71,6 +72,8 @@ public sealed class ModuleUnloadTests
         services.AddScoped(Use("Indexing.PostIndexer"));
         services.AddScoped(Use("Events.PublicationHandler"));
         services.AddScoped(Use("Query.SearchPostsHandler"));
+        services.AddScoped(Use("Query.SimilarTextHandler"));
+        services.AddScoped(Use("Indexing.ReindexHandler"));
 
         await using (var provider = services.BuildServiceProvider())
         {
@@ -78,6 +81,12 @@ public sealed class ModuleUnloadTests
             var values = options.GetType().GetProperty("Value")!.GetValue(options)!;
             foreach (var (name, value) in new[] { ("OpenSearchUrl", cluster), ("ApiBaseUrl", contentUrl), ("IndexPrefix", prefix) })
                 values.GetType().GetProperty(name)!.SetValue(values, value);
+            // Embeddings on, against a fake Ollama: the module's own Ollama client, M.E.AI and the vector paths are loaded too.
+            var embeddings = values.GetType().GetProperty("Embeddings")!.GetValue(values)!;
+            foreach (var (name, value) in new[] { ("Endpoint", ollamaUrl), ("Model", "concept-5") })
+                embeddings.GetType().GetProperty(name)!.SetValue(embeddings, value);
+            embeddings.GetType().GetProperty("BackgroundPauseMs")!.SetValue(embeddings, 1);
+            values.GetType().GetProperty("MinVectorScore")!.SetValue(values, 0.75);
 
             await using var scope = provider.CreateAsyncScope();
             var envelope = new IntegrationEnvelope(Guid.NewGuid(), "content.post-published.v1", "acme", "post:1",
@@ -86,14 +95,27 @@ public sealed class ModuleUnloadTests
             var handler = (IIntegrationEventHandler)scope.ServiceProvider.GetRequiredService(Use("Events.PublicationHandler"));
             await handler.HandleAsync(envelope, TestContext.Current.CancellationToken);
 
-            var query = Activator.CreateInstance(Use("Query.SearchPostsQuery"), "river", null, null, null, 1, 20)!;
-            var search = scope.ServiceProvider.GetRequiredService(Use("Query.SearchPostsHandler"));
-            var pending = search.GetType().GetMethod("Handle")!.Invoke(search, [query, CancellationToken.None])!;
-            var task = (Task)pending.GetType().GetMethod("AsTask")!.Invoke(pending, null)!;
-            await task;
-            var result = task.GetType().GetProperty("Result")!.GetValue(task)!;
-            var page = result.GetType().GetProperty("Value")!.GetValue(result)!;
+            var query = Activator.CreateInstance(Use("Query.SearchPostsQuery"), "river", null, null, null, 1, 20, null)!;
+            var page = await SendAsync(scope.ServiceProvider, "Query.SearchPostsHandler", query);
             ((IEnumerable)page.GetType().GetProperty("Items")!.GetValue(page)!).Cast<object>().ShouldNotBeEmpty();
+            page.GetType().GetProperty("Mode")!.GetValue(page).ShouldBe("hybrid"); // the vectors were made and used
+
+            // A draft's passages and a rebuild (alias swap) too.
+            var similar = Activator.CreateInstance(Use("Query.SimilarTextQuery"), "The river flooded the villages after the storm", null, 5, 5, 600, 4000, null, null)!;
+            var found = await SendAsync(scope.ServiceProvider, "Query.SimilarTextHandler", similar);
+            ((IEnumerable)found.GetType().GetProperty("Passages")!.GetValue(found)!).Cast<object>().ShouldNotBeEmpty();
+            var step = await SendAsync(scope.ServiceProvider, "Indexing.ReindexHandler", Activator.CreateInstance(Use("Indexing.ReindexCommand"), (string?)null)!);
+            step.GetType().GetProperty("Cursor")!.GetValue(step).ShouldNotBeNull();
+
+            async Task<object> SendAsync(IServiceProvider services, string handlerType, object message)
+            {
+                var handler = services.GetRequiredService(Use(handlerType));
+                var pending = handler.GetType().GetMethod("Handle")!.Invoke(handler, [message, CancellationToken.None])!;
+                var task = (Task)pending.GetType().GetMethod("AsTask")!.Invoke(pending, null)!;
+                await task;
+                var result = task.GetType().GetProperty("Result")!.GetValue(task)!;
+                return result.GetType().GetProperty("Value")!.GetValue(result)!;
+            }
         }
 
         ClearFrameworkCaches(context);
