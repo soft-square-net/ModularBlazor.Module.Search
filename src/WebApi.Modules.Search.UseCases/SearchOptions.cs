@@ -17,4 +17,73 @@ public sealed class SearchOptions
 
     /// <summary>How many posts one reindex call reads (1 to 500).</summary>
     public int ReindexBatchSize { get; set; } = 50;
+
+    /// <summary>
+    /// How many candidates the text search and the vector search each give the fusion (hybrid search pages through the
+    /// fused list, so it reaches this deep; deeper pages are answered by the text search alone).
+    /// </summary>
+    public int HybridDepth { get; set; } = 100;
+
+    /// <summary>How much the vector ranking counts against the text ranking in the fusion (1: as much).</summary>
+    public double VectorWeight { get; set; } = 1;
+
+    /// <summary>
+    /// The least similarity (OpenSearch's cosine score, (1 + cosine) / 2: 0.5 is unrelated, 1 identical) a post or passage needs to
+    /// count as a neighbour. 0 keeps the nearest few however far they are, which for a search puts unrelated posts at the end of
+    /// the list. Depends on the model: set it from the labeled sample (<c>eval/</c>).
+    /// </summary>
+    public double MinVectorScore { get; set; }
+
+    /// <summary>The embedding model. Without an endpoint there is no embedder and search is BM25 only, as in S1.</summary>
+    public EmbeddingOptions Embeddings { get; set; } = new();
+}
+
+/// <summary>Where meaning comes from (section <c>Search:Embeddings</c>).</summary>
+public sealed class EmbeddingOptions
+{
+    /// <summary>Ollama's address, e.g. <c>http://localhost:11434</c>. Empty: no embedder.</summary>
+    public string Endpoint { get; set; } = "";
+
+    /// <summary>
+    /// The model, as Ollama names it. A multilingual one (bge-m3 class) is needed for Arabic. Changing it means a rebuild
+    /// of the index (the old vectors are of another model and are no longer compared).
+    /// </summary>
+    public string Model { get; set; } = "bge-m3";
+
+    /// <summary>Put before a search text, for models trained with one (e5: <c>query: </c>). bge-m3 needs none.</summary>
+    public string QueryPrefix { get; set; } = "";
+
+    /// <summary>Put before an indexed text (e5: <c>passage: </c>).</summary>
+    public string DocumentPrefix { get; set; } = "";
+
+    /// <summary>The most characters of a post that are embedded as the post (its title, summary and the start of its text).</summary>
+    public int MaxInputChars { get; set; } = 1500;
+
+    /// <summary>The length of a passage (a piece of the text kept to ground a draft).</summary>
+    public int PassageChars { get; set; } = 700;
+
+    /// <summary>The most passages kept of a post.</summary>
+    public int MaxPassages { get; set; } = 24;
+
+    /// <summary>Texts sent to the model in one call while indexing.</summary>
+    public int BatchSize { get; set; } = 8;
+
+    /// <summary>A call of the background lane (indexing) gives up after this; the document is then indexed without a vector.</summary>
+    public int CallTimeoutSeconds { get; set; } = 30;
+
+    /// <summary>A search text's embedding gives up after this, and the search is answered by BM25 alone.</summary>
+    public int QueryTimeoutSeconds { get; set; } = 5;
+
+    /// <summary>The least pause between two background calls: the GPU is shared with the studio's models.</summary>
+    public int BackgroundPauseMs { get; set; } = 250;
+
+    /// <summary>A background call that takes longer than this means the GPU is busy: the pause doubles, up to <see cref="MaxPauseMs"/>.</summary>
+    public int SlowCallMs { get; set; } = 2000;
+
+    public int MaxPauseMs { get; set; } = 30_000;
+
+    /// <summary>After a search embedded its text, background calls wait this long: someone is using the studio now.</summary>
+    public int YieldAfterQueryMs { get; set; } = 2000;
+
+    public bool Enabled => !string.IsNullOrWhiteSpace(Endpoint) && !string.IsNullOrWhiteSpace(Model);
 }

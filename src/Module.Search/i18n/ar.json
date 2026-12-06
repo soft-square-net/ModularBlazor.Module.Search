@@ -23,5 +23,21 @@
   "Search belongs to an organisation: sign in to one to use it.": "البحث خاص بالمؤسسة: سجّل الدخول إلى مؤسسة لاستخدامه.",
   "Your session was not accepted. Sign in again.": "لم تُقبل جلستك. سجّل الدخول مرة أخرى.",
   "Your account lacks the permission for this.": "حسابك لا يملك صلاحية القيام بذلك.",
-  "The server cannot be reached ({0}).": "تعذّر الوصول إلى الخادم ({0})."
+  "The server cannot be reached ({0}).": "تعذّر الوصول إلى الخادم ({0}).",
+  "Open a post to see related posts.": "افتح منشورًا لترى المنشورات ذات الصلة.",
+  "Language: {0}": "اللغة: {0}",
+  "Language: the post's": "اللغة: لغة المنشور",
+  "Refresh": "تحديث",
+  "This post is not published yet, so Search has nothing to compare it with.": "هذا المنشور لم يُنشر بعد، فلا يجد البحث ما يقارنه به.",
+  "The design is not open yet.": "التصميم لم يُفتح بعد.",
+  "Select the part of the design to place them in.": "اختر جزء التصميم الذي ستوضع فيه.",
+  "Place {0} as related links": "وضع {0} كروابط ذات صلة",
+  "Add related posts": "إضافة منشورات ذات صلة",
+  "Placed {0} related posts. Undo takes them out again.": "وُضعت {0} منشورات ذات صلة. التراجع يزيلها.",
+  "The studio did not place them.": "لم يضعها الاستوديو.",
+  "Ranked by words and by meaning.": "الترتيب بالكلمات وبالمعنى.",
+  "Search by meaning is on (model {0}): {1} of {2} posts have vectors.": "البحث بالمعنى مُفعّل (النموذج {0}): {1} من {2} منشورًا لها متجهات.",
+  "Search by meaning is off: searches use words only.": "البحث بالمعنى متوقف: البحث بالكلمات فقط.",
+  "The index needs a rebuild to use the embedding model {0}. Searches go on meanwhile.": "الفهرس يحتاج إعادة بناء ليستخدم نموذج التضمين {0}. يستمر البحث أثناء ذلك.",
+  "The index holds vectors that are no longer wanted. Rebuild it to drop them.": "يحتفظ الفهرس بمتجهات لم تعد مطلوبة. أعد بناءه لإزالتها."
 }

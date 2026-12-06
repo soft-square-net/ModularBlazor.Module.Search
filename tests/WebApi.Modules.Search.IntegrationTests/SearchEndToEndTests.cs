@@ -7,6 +7,7 @@ using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Modules.Search.Infrastructure.Http;
 using soft.square.net.WebApi.Modules.Search.Tests;
 using soft.square.net.WebApi.Modules.Search.UseCases;
+using soft.square.net.WebApi.Modules.Search.UseCases.Embedding;
 using soft.square.net.WebApi.Modules.Search.UseCases.Events;
 using soft.square.net.WebApi.Modules.Search.UseCases.Indexing;
 using soft.square.net.WebApi.Modules.Search.UseCases.Query;
@@ -47,9 +48,12 @@ public sealed class SearchEndToEndTests : IAsyncLifetime
         var options = Options.Create(_options!);
         var alias = new TenantIndex(context, options);
         var content = new ContentHttp(_http.Client, context, options);
-        var indexer = new PostIndexer(content, _index, alias, TimeProvider.System, NullLoggerFactory.Instance);
-        return new Scope(indexer, new SearchPostsHandler(_index, alias, options), new RelatedPostsHandler(_index, alias),
-            new ReindexHandler(content, _index, alias, indexer, TimeProvider.System, options));
+        var embedder = Fixtures.NoEmbedder; // S1 as it was: no embedding endpoint
+        var support = new VectorSupport(_index, TimeProvider.System);
+        var indexer = new PostIndexer(content, _index, alias, embedder, options, TimeProvider.System, NullLoggerFactory.Instance);
+        return new Scope(indexer, new SearchPostsHandler(_index, alias, embedder, support, options, NullLoggerFactory.Instance),
+            new RelatedPostsHandler(_index, alias, options, NullLoggerFactory.Instance),
+            new ReindexHandler(content, _index, alias, indexer, embedder, support, TimeProvider.System, options));
     }
 
     /// <summary>Content now serves these languages of the post (none: unpublished), and says so with an event.</summary>
@@ -186,7 +190,8 @@ public sealed class SearchEndToEndTests : IAsyncLifetime
         }
         while (cursor is not null);
 
-        (indexed, removed).ShouldBe((2, 1));
+        // The new index only holds what is published now: the vanished post is just not there (nothing to remove from it).
+        (indexed, removed).ShouldBe((2, 0));
         (await FindAsync("acme", "river")).ShouldBeEmpty();
         (await FindAsync("acme", "dam")).ShouldHaveSingleItem();
         (await FindAsync("acme", "festival")).ShouldHaveSingleItem();

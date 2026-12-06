@@ -1,12 +1,16 @@
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using OllamaSharp;
 using soft.square.net.Search.Indexing;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Modules.Search.Infrastructure.Data;
 using soft.square.net.WebApi.Modules.Search.Infrastructure.Http;
 using soft.square.net.WebApi.Modules.Search.UseCases;
+using soft.square.net.WebApi.Modules.Search.UseCases.Embedding;
 using soft.square.net.WebApi.Modules.Search.UseCases.Indexing;
 
 namespace soft.square.net.WebApi.Modules.Search.Infrastructure;
@@ -28,6 +32,19 @@ public static class InfrastructureServiceExtensions
             new Uri(sp.GetRequiredService<IOptions<SearchOptions>>().Value.OpenSearchUrl)));
         services.AddScoped<IPublishedContent>(sp => new ContentHttp(sp.GetRequiredService<ModuleHttp>().Client,
             sp.GetRequiredService<ITenantContext>(), sp.GetRequiredService<IOptions<SearchOptions>>()));
+
+        // The embedder: Ollama's embedding model behind IEmbeddingGenerator, or none (no endpoint: BM25 only, as in S1).
+        services.AddSingleton<EmbeddingHttp>();
+        services.AddSingleton<IEmbedder>(sp =>
+        {
+            var settings = sp.GetRequiredService<IOptions<SearchOptions>>();
+            IEmbeddingGenerator<string, Embedding<float>>? generator = null;
+            if (settings.Value.Embeddings.Enabled && Uri.TryCreate(settings.Value.Embeddings.Endpoint.TrimEnd('/') + "/", UriKind.Absolute, out var endpoint))
+                generator = new OllamaApiClient(sp.GetRequiredService<EmbeddingHttp>().Create(endpoint, settings.Value.Embeddings),
+                    settings.Value.Embeddings.Model);
+            return new Embedder(generator, settings, sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILoggerFactory>());
+        });
+        services.AddSingleton<VectorSupport>();
         return services;
     }
 }

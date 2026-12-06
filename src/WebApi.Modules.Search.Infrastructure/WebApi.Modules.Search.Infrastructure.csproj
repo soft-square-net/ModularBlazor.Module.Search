@@ -8,6 +8,11 @@
   -->
 
   <ItemGroup>
+    <!-- Private: copied into the module's output, loaded in its own load context, unloaded with it. -->
+    <PackageReference Include="OllamaSharp" Version="$(OllamaSharpVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\WebApi.Modules.Search.UseCases\WebApi.Modules.Search.UseCases.csproj" />
   </ItemGroup>
 

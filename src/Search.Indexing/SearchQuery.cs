@@ -83,7 +83,10 @@ public static class SearchQuery
             ["size"] = search.PageSize,
             ["query"] = Recent(new JsonObject
             {
-                ["bool"] = new JsonObject { ["filter"] = filters, ["should"] = should, ["minimum_should_match"] = 1 }
+                ["bool"] = new JsonObject
+                {
+                    ["filter"] = filters, ["must_not"] = NotPassages(), ["should"] = should, ["minimum_should_match"] = 1
+                }
             }),
             ["_source"] = Source(),
             ["highlight"] = new JsonObject
@@ -130,7 +133,7 @@ public static class SearchQuery
                 ["bool"] = new JsonObject
                 {
                     ["filter"] = new JsonArray(Term("culture", source.Culture)),
-                    ["must_not"] = new JsonArray(Term("publicId", source.PublicId)),
+                    ["must_not"] = new JsonArray(Term("publicId", source.PublicId), Term("docType", SearchDocument.Passage)),
                     ["should"] = should,
                     ["minimum_should_match"] = 1
                 }
@@ -138,6 +141,141 @@ public static class SearchQuery
             ["_source"] = Source()
         };
     }
+
+
+    /// <summary>Posts, not their passages. A match on <c>docType</c> would miss posts indexed before passages existed, which have none.</summary>
+    private static JsonArray NotPassages() => new(Term("docType", SearchDocument.Passage));
+
+    /// <summary>The nearest posts to a vector (cosine), among those embedded by the same model.</summary>
+    /// <param name="exclude">A post left out (the one whose neighbours are wanted).</param>
+    /// <param name="minScore">
+    /// Posts less alike than this are left out (OpenSearch's score for cosine: (1 + cosine) / 2, so 0.5 is unrelated); 0 keeps
+    /// the nearest <paramref name="k"/> however far they are.
+    /// </param>
+    public static JsonObject Nearest(float[] vector, string model, int k, string? culture = null, string? kind = null,
+        string? categoryId = null, string? exclude = null, double minScore = 0)
+    {
+        var filters = new JsonArray(Term("embeddingModel", model));
+        if (culture is not null) filters.Add(Term("culture", culture));
+        if (kind is not null) filters.Add(Term("kind", kind));
+        if (categoryId is not null) filters.Add(Term("categoryId", categoryId));
+        var not = NotPassages();
+        if (exclude is not null) not.Add(Term("publicId", exclude));
+        return Knn(vector, k, minScore, filters, not);
+    }
+
+    /// <summary>The nearest passages to a vector, among those embedded by the same model.</summary>
+    public static JsonObject NearestPassages(float[] vector, string model, int k, string? culture, string? exclude = null, double minScore = 0)
+    {
+        var filters = new JsonArray(Term("embeddingModel", model), Term("docType", SearchDocument.Passage));
+        if (culture is not null) filters.Add(Term("culture", culture));
+        var not = new JsonArray();
+        if (exclude is not null) not.Add(Term("publicId", exclude));
+        return Knn(vector, k, minScore, filters, not, PassageSource());
+    }
+
+    private static JsonObject Knn(float[] vector, int k, double minScore, JsonArray filters, JsonArray mustNot, JsonArray? source = null)
+    {
+        var knn = new JsonObject
+        {
+            ["vector"] = new JsonArray(vector.Select(v => (JsonNode)JsonValue.Create(v)!).ToArray()),
+            ["filter"] = new JsonObject { ["bool"] = new JsonObject { ["filter"] = filters, ["must_not"] = mustNot } }
+        };
+        // k or a minimum score, never both (OpenSearch refuses); the size caps the hits either way.
+        if (minScore > 0) knn["min_score"] = minScore;
+        else knn["k"] = k;
+        return new JsonObject
+        {
+            ["size"] = k,
+            ["query"] = new JsonObject { ["knn"] = new JsonObject { ["embedding"] = knn } },
+            ["_source"] = source ?? Source()
+        };
+    }
+
+    /// <summary>
+    /// Posts whose text is like a text (a draft, a paragraph): BM25 "more like this" over the language's stemmed fields,
+    /// each hit with its best piece of text highlighted, long enough to quote.
+    /// </summary>
+    public static JsonObject SimilarPosts(string text, string culture, int take, int fragmentChars, string? exclude = null)
+    {
+        var stem = Stems(culture)[0];
+        var not = NotPassages();
+        if (exclude is not null) not.Add(Term("publicId", exclude));
+        return new JsonObject
+        {
+            ["size"] = take,
+            ["query"] = new JsonObject
+            {
+                ["bool"] = new JsonObject
+                {
+                    ["filter"] = new JsonArray(Term("culture", culture)),
+                    ["must_not"] = not,
+                    ["must"] = new JsonArray(new JsonObject
+                    {
+                        ["more_like_this"] = new JsonObject
+                        {
+                            ["fields"] = new JsonArray($"title{stem}", $"summary{stem}", $"body{stem}", $"keywords{stem}"),
+                            ["like"] = new JsonArray(text),
+                            ["min_term_freq"] = 1, ["min_doc_freq"] = 1, ["max_query_terms"] = 40, ["minimum_should_match"] = "10%"
+                        }
+                    })
+                }
+            },
+            ["_source"] = Source(),
+            ["highlight"] = new JsonObject
+            {
+                ["pre_tags"] = new JsonArray(HitStart), ["post_tags"] = new JsonArray(HitEnd), ["require_field_match"] = false,
+                // A "more like this" query cannot be highlighted: the text's own words are matched instead, and a post whose
+                // words are not in its text (matched by title or keywords) still gives the start of its text.
+                ["fields"] = new JsonObject
+                {
+                    [$"body{stem}"] = new JsonObject
+                    {
+                        ["fragment_size"] = fragmentChars, ["number_of_fragments"] = 1, ["no_match_size"] = fragmentChars,
+                        ["highlight_query"] = new JsonObject
+                        {
+                            ["match"] = new JsonObject { [$"body{stem}"] = new JsonObject { ["query"] = text } }
+                        }
+                    }
+                }
+            }
+        };
+    }
+
+    /// <summary>The passages that share words with a text.</summary>
+    public static JsonObject SimilarPassages(string text, string culture, int take, string? exclude = null)
+    {
+        var stem = Stems(culture)[0];
+        var not = new JsonArray();
+        if (exclude is not null) not.Add(Term("publicId", exclude));
+        return new JsonObject
+        {
+            ["size"] = take,
+            ["query"] = new JsonObject
+            {
+                ["bool"] = new JsonObject
+                {
+                    ["filter"] = new JsonArray(Term("docType", SearchDocument.Passage), Term("culture", culture)),
+                    ["must_not"] = not,
+                    ["must"] = new JsonArray(new JsonObject
+                    {
+                        ["more_like_this"] = new JsonObject
+                        {
+                            ["fields"] = new JsonArray($"body{stem}"), ["like"] = new JsonArray(text),
+                            ["min_term_freq"] = 1, ["min_doc_freq"] = 1, ["max_query_terms"] = 40, ["minimum_should_match"] = "10%"
+                        }
+                    })
+                }
+            },
+            ["_source"] = PassageSource()
+        };
+    }
+
+    /// <summary>The best highlighted piece of a post hit's text, as plain text (no marks), or null.</summary>
+    public static string? Fragment(JsonElement hit) =>
+        First(hit, "body", "body.ar", "body.en") is { } marked ? string.Concat(Runs(marked).Select(r => r.Text)) : null;
+
+    private static JsonArray PassageSource() => new("publicId", "postId", "culture", "title", "permalink", "ordinal", "body");
 
     /// <summary>The hit's highlighted title (else its title) and best snippet, as runs of text.</summary>
     public static (IReadOnlyList<TextRun> Title, IReadOnlyList<TextRun> Snippet) Highlights(JsonElement hit, string title, string? summary)

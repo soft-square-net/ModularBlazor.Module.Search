@@ -1,0 +1,257 @@
+{
+ "description": "6 topics x 3 posts x 2 languages. Posts of one topic are about the same thing in different words on purpose; a relevant post for P is another post of P's topic in P's language.",
+ "posts": [
+  {
+   "id": "flood-en-1",
+   "topic": "flood",
+   "language": "en",
+   "title": "The river overflowed",
+   "text": "Villages were evacuated after the storm. Rescue crews reached the dam at night and boats crossed the streets."
+  },
+  {
+   "id": "flood-en-2",
+   "topic": "flood",
+   "language": "en",
+   "title": "Engineers open the new dam",
+   "text": "The structure holds back the water of the valley and protects the farms from the next heavy rainfall."
+  },
+  {
+   "id": "flood-en-3",
+   "topic": "flood",
+   "language": "en",
+   "title": "Heavy rain closes the coastal road",
+   "text": "Drivers were turned back as water covered the highway and the civil defence warned of more downpours."
+  },
+  {
+   "id": "flood-ar-1",
+   "topic": "flood",
+   "language": "ar",
+   "title": "فيضان النهر يغمر القرى",
+   "text": "أُخليت القرى بعد العاصفة، ووصلت فرق الإنقاذ إلى السد ليلاً بينما عبرت القوارب الشوارع."
+  },
+  {
+   "id": "flood-ar-2",
+   "topic": "flood",
+   "language": "ar",
+   "title": "افتتاح السد الجديد",
+   "text": "يحمي المشروع المزارع من سيول الأمطار المقبلة ويحتجز مياه الوادي خلف جداره الضخم."
+  },
+  {
+   "id": "flood-ar-3",
+   "topic": "flood",
+   "language": "ar",
+   "title": "أمطار غزيرة تغلق الطريق الساحلي",
+   "text": "عادت السيارات أدراجها بعدما غطت المياه الطريق السريع وحذرت الدفاع المدني من هطول المزيد."
+  },
+  {
+   "id": "economy-en-1",
+   "topic": "economy",
+   "language": "en",
+   "title": "Central bank raises interest rates",
+   "text": "Prices keep climbing and analysts expect another rise as inflation stays above the target."
+  },
+  {
+   "id": "economy-en-2",
+   "topic": "economy",
+   "language": "en",
+   "title": "Shoppers cut spending on groceries",
+   "text": "Families say the cost of bread and oil has jumped, and many now buy less each week."
+  },
+  {
+   "id": "economy-en-3",
+   "topic": "economy",
+   "language": "en",
+   "title": "Currency falls against the dollar",
+   "text": "Traders sold the pound after weak figures, and importers warned that goods would cost more."
+  },
+  {
+   "id": "economy-ar-1",
+   "topic": "economy",
+   "language": "ar",
+   "title": "البنك المركزي يرفع أسعار الفائدة",
+   "text": "تواصل الأسعار ارتفاعها ويتوقع المحللون زيادة جديدة ما دام التضخم فوق المستهدف."
+  },
+  {
+   "id": "economy-ar-2",
+   "topic": "economy",
+   "language": "ar",
+   "title": "الأسر تقلص إنفاقها على الغذاء",
+   "text": "تقول العائلات إن كلفة الخبز والزيت قفزت وإن كثيرين يشترون أقل كل أسبوع."
+  },
+  {
+   "id": "economy-ar-3",
+   "topic": "economy",
+   "language": "ar",
+   "title": "العملة المحلية تتراجع أمام الدولار",
+   "text": "باع المتداولون العملة بعد أرقام ضعيفة وحذر المستوردون من غلاء السلع."
+  },
+  {
+   "id": "football-en-1",
+   "topic": "football",
+   "language": "en",
+   "title": "League final ends with a late goal",
+   "text": "The striker scored in the last minute and the coach praised the team after the match."
+  },
+  {
+   "id": "football-en-2",
+   "topic": "football",
+   "language": "en",
+   "title": "Champions sign a new goalkeeper",
+   "text": "The club announced the transfer on Monday, and the fans queued outside the stadium for shirts."
+  },
+  {
+   "id": "football-en-3",
+   "topic": "football",
+   "language": "en",
+   "title": "Referee sent off two players",
+   "text": "A fierce derby ended with ten men on each side, and the federation opened an inquiry."
+  },
+  {
+   "id": "football-ar-1",
+   "topic": "football",
+   "language": "ar",
+   "title": "نهائي الدوري ينتهي بهدف متأخر",
+   "text": "سجل المهاجم في الدقيقة الأخيرة وأشاد المدرب بالفريق بعد المباراة."
+  },
+  {
+   "id": "football-ar-2",
+   "topic": "football",
+   "language": "ar",
+   "title": "البطل يضم حارس مرمى جديداً",
+   "text": "أعلن النادي الصفقة يوم الاثنين وتجمع المشجعون أمام الملعب لشراء القمصان."
+  },
+  {
+   "id": "football-ar-3",
+   "topic": "football",
+   "language": "ar",
+   "title": "الحكم يطرد لاعبين في الديربي",
+   "text": "انتهت مواجهة محتدمة بعشرة لاعبين لكل فريق وفتح الاتحاد تحقيقاً."
+  },
+  {
+   "id": "health-en-1",
+   "topic": "health",
+   "language": "en",
+   "title": "Hospitals report a surge in flu cases",
+   "text": "Wards are full and doctors ask the elderly to get the winter vaccine as soon as possible."
+  },
+  {
+   "id": "health-en-2",
+   "topic": "health",
+   "language": "en",
+   "title": "New clinic opens for diabetes care",
+   "text": "Patients will receive regular checks, diet advice and medicine without a long wait."
+  },
+  {
+   "id": "health-en-3",
+   "topic": "health",
+   "language": "en",
+   "title": "Study links sleep to heart health",
+   "text": "Researchers followed thousands of adults and found that short nights raised the risk of illness."
+  },
+  {
+   "id": "health-ar-1",
+   "topic": "health",
+   "language": "ar",
+   "title": "المستشفيات تسجل ارتفاعاً في حالات الإنفلونزا",
+   "text": "الأقسام ممتلئة ويطلب الأطباء من كبار السن تلقي لقاح الشتاء سريعاً."
+  },
+  {
+   "id": "health-ar-2",
+   "topic": "health",
+   "language": "ar",
+   "title": "افتتاح عيادة جديدة لمرضى السكري",
+   "text": "سيتلقى المرضى فحوصاً منتظمة ونصائح غذائية وأدوية دون انتظار طويل."
+  },
+  {
+   "id": "health-ar-3",
+   "topic": "health",
+   "language": "ar",
+   "title": "دراسة تربط النوم بصحة القلب",
+   "text": "تابع الباحثون آلاف البالغين ووجدوا أن قلة النوم ترفع خطر الإصابة بالأمراض."
+  },
+  {
+   "id": "tech-en-1",
+   "topic": "tech",
+   "language": "en",
+   "title": "Chipmaker unveils faster processor",
+   "text": "The new design runs artificial intelligence models with half the power of last year's hardware."
+  },
+  {
+   "id": "tech-en-2",
+   "topic": "tech",
+   "language": "en",
+   "title": "Phone makers promise seven years of updates",
+   "text": "Software support will now last far longer, which could reduce the number of devices thrown away."
+  },
+  {
+   "id": "tech-en-3",
+   "topic": "tech",
+   "language": "en",
+   "title": "Data breach exposes millions of accounts",
+   "text": "Hackers copied customer records, and the company urged everyone to change their passwords."
+  },
+  {
+   "id": "tech-ar-1",
+   "topic": "tech",
+   "language": "ar",
+   "title": "شركة رقائق تكشف عن معالج أسرع",
+   "text": "يشغّل التصميم الجديد نماذج الذكاء الاصطناعي بنصف طاقة عتاد العام الماضي."
+  },
+  {
+   "id": "tech-ar-2",
+   "topic": "tech",
+   "language": "ar",
+   "title": "صانعو الهواتف يعدون بتحديثات لسبع سنوات",
+   "text": "سيمتد دعم البرمجيات مدة أطول بكثير مما قد يقلل عدد الأجهزة المرمية."
+  },
+  {
+   "id": "tech-ar-3",
+   "topic": "tech",
+   "language": "ar",
+   "title": "تسريب بيانات يكشف ملايين الحسابات",
+   "text": "نسخ المخترقون سجلات العملاء وحثت الشركة الجميع على تغيير كلمات المرور."
+  },
+  {
+   "id": "education-en-1",
+   "topic": "education",
+   "language": "en",
+   "title": "Ministry moves exams to June",
+   "text": "Pupils will sit their papers a month later, and teachers say the syllabus can now be finished."
+  },
+  {
+   "id": "education-en-2",
+   "topic": "education",
+   "language": "en",
+   "title": "University opens scholarships for engineers",
+   "text": "Applicants from poorer families can study abroad, and tuition fees will be paid in full."
+  },
+  {
+   "id": "education-en-3",
+   "topic": "education",
+   "language": "en",
+   "title": "Schools ban phones in classrooms",
+   "text": "Head teachers hope that students will pay more attention and talk to each other at break."
+  },
+  {
+   "id": "education-ar-1",
+   "topic": "education",
+   "language": "ar",
+   "title": "الوزارة تؤجل الامتحانات إلى حزيران",
+   "text": "سيؤدي الطلاب اختباراتهم بعد شهر ويقول المعلمون إنه صار ممكناً إنهاء المنهج."
+  },
+  {
+   "id": "education-ar-2",
+   "topic": "education",
+   "language": "ar",
+   "title": "الجامعة تفتح منحاً دراسية للمهندسين",
+   "text": "يستطيع المتقدمون من الأسر الفقيرة الدراسة في الخارج وستُدفع الرسوم كاملة."
+  },
+  {
+   "id": "education-ar-3",
+   "topic": "education",
+   "language": "ar",
+   "title": "المدارس تمنع الهواتف في الصفوف",
+   "text": "يأمل المديرون أن ينتبه التلاميذ أكثر وأن يتحدثوا معاً في الاستراحة."
+  }
+ ]
+}

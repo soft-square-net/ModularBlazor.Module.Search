@@ -15,6 +15,8 @@ public sealed class SearchRoutes : ICarterModule
 
         Query.Map(search);
         Related.Map(search);
+        SimilarText.Map(search);
         Reindex.Map(search);
+        Status.Map(search);
     }
 }

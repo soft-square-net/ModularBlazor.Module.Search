@@ -18,5 +18,10 @@
   <PropertyGroup>
     <ArdalisResultVersion>10.1.0</ArdalisResultVersion>
     <MediatorVersion>3.0.2</MediatorVersion>
+    <!-- Microsoft.Extensions.AI: IEmbeddingGenerator, the embedder's only contract (the model behind it is Infrastructure's).
+         10.8.x needs Microsoft.Extensions.* 10.0.10, which every .NET 10 runtime from 10.0.10 on provides (the host's). -->
+    <MicrosoftExtensionsAiVersion>10.8.0</MicrosoftExtensionsAiVersion>
+    <!-- Ollama's own API: IEmbeddingGenerator over /api/embed. -->
+    <OllamaSharpVersion>5.5.2</OllamaSharpVersion>
   </PropertyGroup>
 </Project>

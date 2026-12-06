@@ -7,3 +7,9 @@ using soft.square.net.ModularBlazor.Abstractions.Shell;
 [assembly: ClientModule(Name = "Search", Layout = "default", RoutePrefixes = new[] { "search" },
     Dependencies = new[] { "WebApi.Modules.Search.Client" }, Styles = new[] { "search.css" })]
 [assembly: MenuLink("search", "Search", "search", Icon = "search", Order = 50)]
+
+// "Related" in the Content Designer studio, for the open post: related published posts to place as a related-links block
+// (through the studio's handle). Listed by the studio from the catalog (only for users with search.query) before this
+// module is downloaded.
+[assembly: DockPanel("related", "Related", typeof(soft.square.net.Module.Search.Panels.RelatedPanel), ForStudio = "contentdesigner",
+    ForContext = new[] { "content.post" }, Area = "right", Icon = "link", Order = 70, Permissions = new[] { "search.query" })]

@@ -15,3 +15,9 @@
 .ms-related { border-inline-start: 2px solid var(--mud-palette-lines-default); padding-inline-start: 12px; margin-top: 8px; display: grid; gap: 12px; }
 .ms-pager { justify-content: flex-end; }
 .ms-admin { margin-top: 32px; }
+.ms-small { font-size: 0.8125rem; }
+.ms-panel { display: grid; gap: 8px; padding: 8px; }
+.ms-panel-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ms-panel-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ms-panel-item { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.ms-panel-place { display: grid; gap: 6px; justify-items: start; }
