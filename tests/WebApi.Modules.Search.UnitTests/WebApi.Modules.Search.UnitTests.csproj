@@ -12,7 +12,7 @@
 
   <ItemGroup>
     <!-- The Module SDK's contracts (IStudioHandle, StudioHandleDouble): the module project takes them from the host. -->
-    <PackageReference Include="soft.square.net.ModularBlazor.Abstractions" Version="1.0.0-preview.21" />
+    <PackageReference Include="soft.square.net.ModularBlazor.Abstractions" Version="1.0.0-preview.34" />
   </ItemGroup>
 
   <ItemGroup>
