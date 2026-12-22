@@ -24,7 +24,6 @@ public sealed class PostIndexer(IPublishedContent content, ISearchIndex index, T
 
     public async Task<bool> SyncAsync(string publicId, WriteTarget target, CancellationToken ct)
     {
-        var alias = tenant.Alias;
         var documents = new List<SearchDocument>();
         if (await content.GetAsync(publicId, null, ct) is { } post)
         {
@@ -42,6 +41,17 @@ public sealed class PostIndexer(IPublishedContent content, ISearchIndex index, T
             }
         }
 
+        return await WriteAsync(publicId, documents, target, ct);
+    }
+
+    /// <summary>
+    /// Replaces everything the index holds under <paramref name="publicId"/> with <paramref name="documents"/> (none: removes it),
+    /// with vectors when the index holds them. What <see cref="SyncAsync(string, WriteTarget, CancellationToken)"/> and the
+    /// tournaments' indexer share. True when something was written.
+    /// </summary>
+    public async Task<bool> WriteAsync(string publicId, List<SearchDocument> documents, WriteTarget target, CancellationToken ct)
+    {
+        var alias = tenant.Alias;
         if (documents.Count > 0 && target == WriteTarget.Live) await EnsureIndexAsync(alias, ct);
         var written = documents.Count > 0 ? await WithVectorsAsync(alias, documents, target, ct) : documents;
         await index.ReplacePostAsync(alias, publicId, written, target, ct);

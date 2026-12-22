@@ -71,6 +71,8 @@ public sealed class ModuleUnloadTests
         services.AddScoped(Use("TenantIndex"));
         services.AddScoped(Use("Indexing.PostIndexer"));
         services.AddScoped(Use("Events.PublicationHandler"));
+        services.AddScoped(Use("Indexing.TournamentIndexer"));
+        services.AddScoped(Use("Events.TournamentHandler"));
         services.AddScoped(Use("Query.SearchPostsHandler"));
         services.AddScoped(Use("Query.SimilarTextHandler"));
         services.AddScoped(Use("Indexing.ReindexHandler"));

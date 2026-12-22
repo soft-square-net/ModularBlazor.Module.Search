@@ -21,10 +21,13 @@ public static class ServiceConfigs
 
         services.AddScoped<TenantIndex>();
         services.AddScoped<PostIndexer>();
+        services.AddScoped<TournamentIndexer>();
 
         // Integration event handlers, by event type; the same types are the manifest's Subscriptions.
-        foreach (var type in SearchEvents.Subscriptions)
+        foreach (var type in SearchEvents.PostEvents)
             services.AddIntegrationHandler<PublicationHandler>(type);
+        foreach (var type in SearchEvents.TournamentEvents)
+            services.AddIntegrationHandler<TournamentHandler>(type);
 
         services.AddMediatorSourceGen();
         return services;

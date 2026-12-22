@@ -64,13 +64,14 @@ public sealed class HybridSearchTests : IAsyncLifetime
         var options = Options.Create(_options);
         var alias = new TenantIndex(context, options);
         var content = new ContentHttp(_http.Client, context, options);
+        var tournaments = new TournamentsHttp(_http.Client, context, options);
         var support = _support ??= new VectorSupport(_index, TimeProvider.System);
         var indexer = new PostIndexer(content, _index, alias, embedder, options, TimeProvider.System, NullLoggerFactory.Instance);
         return new Scope(indexer,
             new SearchPostsHandler(_index, alias, embedder, support, options, NullLoggerFactory.Instance),
             new RelatedPostsHandler(_index, alias, options, NullLoggerFactory.Instance),
             new SimilarTextHandler(_index, alias, embedder, support, options, NullLoggerFactory.Instance),
-            new ReindexHandler(content, _index, alias, indexer, embedder, support, TimeProvider.System, options),
+            new ReindexHandler(content, tournaments, new TournamentIndexer(tournaments, indexer, options, TimeProvider.System), _index, alias, indexer, embedder, support, TimeProvider.System, options),
             new SearchStatusHandler(_index, alias, embedder));
     }
 
