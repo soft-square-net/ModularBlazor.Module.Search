@@ -19,10 +19,11 @@ public sealed record ReindexCommand(string? Cursor = null) : ICommand<Result<Rei
 /// <param name="Removed">Posts that turned out not to be published any more.</param>
 public sealed record ReindexStep(string? Cursor, int Indexed, int Removed);
 
-public sealed class ReindexHandler(IPublishedContent content, ISearchIndex index, TenantIndex tenant, PostIndexer indexer, IEmbedder embedder,
+public sealed class ReindexHandler(IPublishedContent content, IPublishedTournaments tournaments, TournamentIndexer tournamentIndexer, ISearchIndex index, TenantIndex tenant, PostIndexer indexer, IEmbedder embedder,
     VectorSupport support, TimeProvider clock, IOptions<SearchOptions> options) : ICommandHandler<ReindexCommand, Result<ReindexStep>>
 {
     private const string Listing = "list";
+    private const string Tournaments = "tour";
     private const string Swapping = "swap";
 
     /// <summary>Content's list is paged by number, so an unpublished post shifts the rest and a step can skip one: the rebuild lists again, up to this many times, until the new index holds every post Content lists.</summary>
@@ -36,7 +37,7 @@ public sealed class ReindexHandler(IPublishedContent content, ISearchIndex index
         if (!starting)
         {
             var parts = command.Cursor!.Split(':');
-            if (parts.Length != 4 || parts[0] is not (Listing or Swapping) || !int.TryParse(parts[1], out page) || page < 1
+            if (parts.Length != 4 || parts[0] is not (Listing or Tournaments or Swapping) || !int.TryParse(parts[1], out page) || page < 1
                 || !long.TryParse(parts[2], out started) || started < 0 || started > DateTimeOffset.MaxValue.UtcTicks
                 || !int.TryParse(parts[3], out pass) || pass is < 1 or > MaxPasses)
                 return Result<ReindexStep>.Invalid(new ValidationError(nameof(command.Cursor), "Not a reindex cursor."));
@@ -72,6 +73,18 @@ public sealed class ReindexHandler(IPublishedContent content, ISearchIndex index
                 return new ReindexStep(null, 0, 0);
             }
 
+            if (phase == Tournaments)
+            {
+                // Published tournaments (Module.Tournament), after the posts: a tenant without the module has none.
+                var tournamentList = options.Value.Tournaments.Enabled ? await tournaments.ListAsync(page, size, ct) : new PublishedTournamentList(0, []);
+                int tournamentsIndexed = 0, tournamentsRemoved = 0;
+                foreach (var id in tournamentList.Ids)
+                    if (await tournamentIndexer.SyncAsync(id, WriteTarget.Next, ct)) tournamentsIndexed++;
+                    else tournamentsRemoved++;
+                var moreTournaments = (long)page * size < tournamentList.Total && tournamentList.Ids.Count > 0;
+                return new ReindexStep(moreTournaments ? $"{Tournaments}:{page + 1}:{started}:{pass}" : $"{Swapping}:1:{started}:{pass}", tournamentsIndexed, tournamentsRemoved);
+            }
+
             var list = await content.ListAsync(page, size, ct);
             int indexed = 0, removed = 0;
             foreach (var entry in list.Items)
@@ -79,13 +92,17 @@ public sealed class ReindexHandler(IPublishedContent content, ISearchIndex index
                 else removed++;
 
             var more = (long)page * size < list.Total && list.Items.Count > 0;
-            return new ReindexStep(more ? $"{Listing}:{page + 1}:{started}:{pass}" : $"{Swapping}:1:{started}:{pass}", indexed, removed);
+            return new ReindexStep(more ? $"{Listing}:{page + 1}:{started}:{pass}" : $"{Tournaments}:1:{started}:{pass}", indexed, removed);
         }
         catch (SearchUnavailableException)
         {
             return Result<ReindexStep>.Unavailable("OpenSearch is not available right now. Try again shortly.");
         }
         catch (ContentUnavailableException e)
+        {
+            return Result<ReindexStep>.Unavailable(e.Message);
+        }
+        catch (TournamentsUnavailableException e)
         {
             return Result<ReindexStep>.Unavailable(e.Message);
         }
@@ -101,6 +118,8 @@ public sealed class ReindexHandler(IPublishedContent content, ISearchIndex index
         using var answer = await index.SearchAsync(alias, new JsonObject
         {
             ["size"] = 0,
+            // Posts only: a tournament is not one of the posts Content lists.
+            ["query"] = new JsonObject { ["bool"] = new JsonObject { ["must_not"] = new JsonArray { new JsonObject { ["term"] = new JsonObject { ["kind"] = TournamentIndexer.Kind } } } } },
             ["aggs"] = new JsonObject { ["posts"] = new JsonObject { ["cardinality"] = new JsonObject { ["field"] = "publicId", ["precision_threshold"] = 40000 } } }
         }, ct);
         return answer is null ? 0 : answer.RootElement.GetProperty("aggregations").GetProperty("posts").GetProperty("value").GetInt64();

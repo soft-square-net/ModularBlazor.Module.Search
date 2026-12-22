@@ -37,6 +37,24 @@ reader may see. Drafts and library contents are not indexed.
   published. Searching keeps working during it.
 - Concept names are there only when Content can read Keywords (its render service client is configured).
 
+### Tournaments
+
+Published tournaments of Module.Tournament are indexed too, so a search finds a tournament by its name, its teams or its sport.
+The module reads each one from Tournament's anonymous public page (`GET /api/tournament/public/tournaments/{id}?lang=`, through
+the same gateway), in Arabic and in English (one document when the two names are the same), and keeps the text of the page
+(teams, tables, fixtures; no HTML). A hit has kind `tournament`, public id `tournament-{id}`, post id 0 (so related-posts
+lookups by post id never meet it) and the address `/{language}/{Search:Tournaments:PathPrefix}/{id}`; set the prefix to
+Module.Site's `Site:Tournaments:Prefix`.
+
+- `tournament.tournament-published.v1`, `...-unpublished.v1` and `...-changed.v1` make the module read the tournament again
+  and replace its documents, or remove them when it is a draft or gone. Only the id is read from an event.
+- A rebuild indexes the tournaments after the posts. A tenant without the module has none (the gateway's own 404 is not taken
+  for "no such tournament": it never empties the index). `Search:Tournaments:Enabled` = `false` turns all of this off and the
+  next rebuild leaves them out.
+- Not done: a tournament matches only when it is published and has a name; results change its page, but only the three events
+  above refresh the index, so a score or a table shows in search after the next change event or rebuild, not at once.
+- Not tried against a real OpenSearch or a running Tournament module: the tests use stubs.
+
 ### Languages
 
 Each text field is indexed as written but folded (case, accents, Arabic diacritics, alef forms, digits), with Arabic
@@ -102,6 +120,8 @@ Set on the Host Modules page, or as `Modules:Settings:search:{key}`:
 | `Search:ApiBaseUrl` | `http://localhost:5080` | The gateway Content is reached through |
 | `Search:MaxPageSize` | `50` | |
 | `Search:ReindexBatchSize` | `50` | Posts per rebuild step |
+| `Search:Tournaments:Enabled` | `true` | Index published tournaments |
+| `Search:Tournaments:PathPrefix` | `tournaments` | The address of a tournament hit, `/{language}/{prefix}/{id}`; as `Site:Tournaments:Prefix` |
 | `Search:HybridDepth` | `100` | How deep each ranking goes before fusion |
 | `Search:VectorWeight` | `1` | Weight of the vector ranking in the fusion (BM25 is 1) |
 | `Search:MinVectorScore` | `0` | Nearest-by-meaning hits scoring below this (0 to 1, `(1+cosine)/2`) are left out; see `eval/` for choosing it |

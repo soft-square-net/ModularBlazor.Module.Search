@@ -29,6 +29,8 @@ public sealed class SearchModule : IRuntimeModule
             ["Search:MinVectorScore"] = "0",
             // Meaning: an Ollama address turns it on (search and related posts become hybrid, similar-text finds passages).
             // Empty: BM25 only, as before. After changing the model, rebuild the index (Search page).
+            ["Search:Tournaments:Enabled"] = "true",
+            ["Search:Tournaments:PathPrefix"] = "tournaments",
             ["Search:Embeddings:Endpoint"] = "",
             ["Search:Embeddings:Model"] = "bge-m3",
             ["Search:Embeddings:QueryPrefix"] = "",

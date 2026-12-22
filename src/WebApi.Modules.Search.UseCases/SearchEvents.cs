@@ -10,5 +10,13 @@ public static class SearchEvents
     public const string PostUpdated = "content.post-updated.v1";
     public const string PostUnpublished = "content.post-unpublished.v1";
 
-    public static IReadOnlyList<string> Subscriptions { get; } = [PostPublished, PostUpdated, PostUnpublished];
+    /// <summary>Module.Tournament's contract (read by its JSON as well): a tournament was published, taken down, or changed while published.</summary>
+    public const string TournamentPublished = "tournament.tournament-published.v1";
+    public const string TournamentUnpublished = "tournament.tournament-unpublished.v1";
+    public const string TournamentChanged = "tournament.tournament-changed.v1";
+
+    public static IReadOnlyList<string> PostEvents { get; } = [PostPublished, PostUpdated, PostUnpublished];
+    public static IReadOnlyList<string> TournamentEvents { get; } = [TournamentPublished, TournamentUnpublished, TournamentChanged];
+
+    public static IReadOnlyList<string> Subscriptions { get; } = [.. PostEvents, .. TournamentEvents];
 }
