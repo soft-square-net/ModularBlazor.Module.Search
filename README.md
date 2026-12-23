@@ -55,6 +55,23 @@ Module.Site's `Site:Tournaments:Prefix`.
   above refresh the index, so a score or a table shows in search after the next change event or rebuild, not at once.
 - Not tried against a real OpenSearch or a running Tournament module: the tests use stubs.
 
+### Listings (real estate)
+
+Listings on the market of Module.RealEstate are indexed too, so a search finds a flat by its title, its district or its text.
+The module reads each one from RealEstate's anonymous feed (`GET /api/realestate/public/listings/{id}?lang=`, through the same
+gateway), in Arabic and in English (one document when the two titles are the same). A hit has kind `property`, public id
+`listing-{id}`, post id 0 (so related-posts lookups by post id never meet it) and the address
+`/{language}/{Search:RealEstate:PathPrefix}/{id}`; set the prefix to `Site:ModulePages:realestate:Prefix` of Module.Site (and
+`Seo:RealEstate:PathPrefix`). The feed carries no owner, agent or buyer data, so none is indexed.
+
+- `realestate.listing-*.v1` (changed, status-changed) make the module read the listing again and replace its documents, or
+  remove them when it is not on the market any more (a draft, closed, withdrawn, deleted). Only the id is read from an event.
+- A rebuild indexes the listings after the tournaments. A tenant without the module has none (the gateway's own 404 is not taken
+  for "no such listing": it never empties the index). `Search:RealEstate:Enabled` = `false` turns all of this off and the next
+  rebuild leaves them out.
+- Not done: a listing is found by its title, summary and text only; price, rooms and area are not searchable here (use the
+  RealEstate search page for those). Not tried against a real OpenSearch or a running RealEstate module: the tests use stubs.
+
 ### Languages
 
 Each text field is indexed as written but folded (case, accents, Arabic diacritics, alef forms, digits), with Arabic
@@ -122,6 +139,8 @@ Set on the Host Modules page, or as `Modules:Settings:search:{key}`:
 | `Search:ReindexBatchSize` | `50` | Posts per rebuild step |
 | `Search:Tournaments:Enabled` | `true` | Index published tournaments |
 | `Search:Tournaments:PathPrefix` | `tournaments` | The address of a tournament hit, `/{language}/{prefix}/{id}`; as `Site:Tournaments:Prefix` |
+| `Search:RealEstate:Enabled` | `true` | Index listings on the market |
+| `Search:RealEstate:PathPrefix` | `properties` | The address of a listing hit, `/{language}/{prefix}/{id}`; as `Site:ModulePages:realestate:Prefix` |
 | `Search:HybridDepth` | `100` | How deep each ranking goes before fusion |
 | `Search:VectorWeight` | `1` | Weight of the vector ranking in the fusion (BM25 is 1) |
 | `Search:MinVectorScore` | `0` | Nearest-by-meaning hits scoring below this (0 to 1, `(1+cosine)/2`) are left out; see `eval/` for choosing it |

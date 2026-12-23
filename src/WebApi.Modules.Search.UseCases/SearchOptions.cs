@@ -37,6 +37,9 @@ public sealed class SearchOptions
     /// <summary>Tournaments (Module.Tournament) in the index and the search.</summary>
     public TournamentOptions Tournaments { get; set; } = new();
 
+    /// <summary>Listings on the market (Module.RealEstate) in the index and the search.</summary>
+    public RealEstateOptions RealEstate { get; set; } = new();
+
     /// <summary>The embedding model. Without an endpoint there is no embedder and search is BM25 only, as in S1.</summary>
     public EmbeddingOptions Embeddings { get; set; } = new();
 }
@@ -102,4 +105,17 @@ public sealed class TournamentOptions
     /// Module.Site (default <c>tournaments</c>). Set both together.
     /// </summary>
     public string PathPrefix { get; set; } = "tournaments";
+}
+
+/// <summary>Listings on the market in the index (section <c>Search:RealEstate</c>).</summary>
+public sealed class RealEstateOptions
+{
+    /// <summary>Index listings on the market, found through the same gateway (<see cref="SearchOptions.ApiBaseUrl"/>). A tenant without the module has none, and nothing changes for it.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// Where the site shows them: a hit's address is <c>/{language}/{PathPrefix}/{id}</c>, as <c>Site:ModulePages:realestate:Prefix</c>
+    /// of Module.Site (and <c>Seo:RealEstate:PathPrefix</c>). Set them together.
+    /// </summary>
+    public string PathPrefix { get; set; } = "properties";
 }
