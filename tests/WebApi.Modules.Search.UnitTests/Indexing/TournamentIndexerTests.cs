@@ -132,6 +132,107 @@ public sealed class TournamentIndexerTests
         await _tournaments.DidNotReceiveWithAnyArgs().GetAsync(default, default!, default);
     }
 
+    private static PublishedTournament WithTeams(string name, params int[] teams) => Page(name) with { Teams = teams };
+
+    private static PublishedTeam Team(int id, string name, params string[] players) =>
+        new(7, id, name, [.. players.Select((p, i) => new PublishedSquadMember(p, i + 1, "forward"))]);
+
+    private void HeldInIndex(params string[] publicIds) =>
+        _index.SearchAsync(Arg.Any<string>(), Arg.Any<System.Text.Json.Nodes.JsonObject>(), Arg.Any<CancellationToken>()).Returns(
+            JsonDocument.Parse("""{"aggregations":{"ids":{"buckets":[""" + string.Join(",", publicIds.Select(p => $$"""{"key":"{{p}}"}""")) + "]}}}"));
+
+    private IReadOnlyList<SearchDocument>? WrittenFor(string publicId) =>
+        _index.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(ISearchIndex.ReplacePostAsync) && (string)c.GetArguments()[1]! == publicId)
+            .Select(c => (IReadOnlyList<SearchDocument>)c.GetArguments()[2]!).LastOrDefault();
+
+    [Fact]
+    public async Task Each_team_gets_a_page_document_per_language_with_its_squad_as_the_text()
+    {
+        _tournaments.GetAsync(7, "ar", Ct).Returns(WithTeams("الدوري", 3, 2, 2));
+        _tournaments.GetAsync(7, "en", Ct).Returns(WithTeams("League", 3, 2, 2));
+        _tournaments.GetTeamAsync(7, 2, "ar", Ct).Returns(Team(2, "الأهلي", "أحمد", "خالد"));
+        _tournaments.GetTeamAsync(7, 2, "en", Ct).Returns(Team(2, "Al Ahly", "Ahmed", "Khaled"));
+        _tournaments.GetTeamAsync(7, 3, "ar", Ct).Returns(Team(3, "الزمالك"));
+        _tournaments.GetTeamAsync(7, 3, "en", Ct).Returns(Team(3, "Zamalek"));
+
+        await Indexer().SyncAsync(7, WriteTarget.Live, Ct);
+
+        var ahly = WrittenFor("tournament-7-team-2")!;
+        ahly.Select(d => (d.Culture, d.Title, d.Permalink, d.Kind, d.PostId)).ShouldBe(
+            [("ar", "الأهلي", "/ar/tournaments/7/teams/2", "team", 0), ("en", "Al Ahly", "/en/tournaments/7/teams/2", "team", 0)]);
+        ahly[1].Body.ShouldBe("Ahmed\nKhaled");
+        ahly[1].Summary.ShouldBe("League");
+        WrittenFor("tournament-7-team-3")!.Count.ShouldBe(2); // once each: a repeated id is read once
+        await _tournaments.Received(1).GetTeamAsync(7, 2, "ar", Ct);
+    }
+
+    [Fact]
+    public async Task A_team_that_left_the_tournament_is_removed_from_the_index()
+    {
+        _tournaments.GetAsync(7, Arg.Any<string>(), Ct).Returns(WithTeams("الدوري", 2));
+        _tournaments.GetTeamAsync(7, 2, Arg.Any<string>(), Ct).Returns(Team(2, "الأهلي"));
+        HeldInIndex("tournament-7-team-2", "tournament-7-team-9");
+
+        await Indexer().SyncAsync(7, WriteTarget.Live, Ct);
+
+        WrittenFor("tournament-7-team-9")!.ShouldBeEmpty();
+        WrittenFor("tournament-7-team-2")!.ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public async Task Taking_the_tournament_down_removes_its_teams_too()
+    {
+        _tournaments.GetAsync(7, "ar", Ct).Returns((PublishedTournament?)null);
+        HeldInIndex("tournament-7-team-2", "tournament-7-team-3");
+
+        (await Indexer().SyncAsync(7, WriteTarget.Live, Ct)).ShouldBeFalse();
+
+        WrittenFor("tournament-7-team-2")!.ShouldBeEmpty();
+        WrittenFor("tournament-7-team-3")!.ShouldBeEmpty();
+        await _tournaments.DidNotReceiveWithAnyArgs().GetTeamAsync(default, default, default!, default);
+    }
+
+    [Fact]
+    public async Task A_team_page_that_is_gone_between_reads_leaves_nothing_of_it()
+    {
+        _tournaments.GetAsync(7, Arg.Any<string>(), Ct).Returns(WithTeams("الدوري", 2));
+        _tournaments.GetTeamAsync(7, 2, "ar", Ct).Returns(Team(2, "الأهلي"));
+        _tournaments.GetTeamAsync(7, 2, "en", Ct).Returns((PublishedTeam?)null);
+
+        await Indexer().SyncAsync(7, WriteTarget.Live, Ct);
+
+        WrittenFor("tournament-7-team-2")!.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Teams_can_be_left_out_and_are_capped()
+    {
+        _tournaments.GetAsync(7, Arg.Any<string>(), Ct).Returns(WithTeams("الدوري", 1, 2, 3));
+        _tournaments.GetTeamAsync(7, Arg.Any<int>(), Arg.Any<string>(), Ct).Returns(call => Team(call.ArgAt<int>(1), "T"));
+
+        _settings.Tournaments.MaxTeams = 2;
+        await Indexer().SyncAsync(7, WriteTarget.Live, Ct);
+        WrittenFor("tournament-7-team-2").ShouldNotBeNull();
+        WrittenFor("tournament-7-team-3").ShouldBeNull();
+
+        _tournaments.ClearReceivedCalls();
+        _settings.Tournaments.IncludeTeams = false;
+        await Indexer().SyncAsync(7, WriteTarget.Live, Ct);
+        await _tournaments.DidNotReceiveWithAnyArgs().GetTeamAsync(default, default, default!, default);
+    }
+
+    [Fact]
+    public async Task A_rebuild_writes_teams_into_the_new_index_without_looking_for_stale_ones()
+    {
+        _tournaments.GetAsync(7, Arg.Any<string>(), Ct).Returns(WithTeams("الدوري", 2));
+        _tournaments.GetTeamAsync(7, 2, Arg.Any<string>(), Ct).Returns(Team(2, "الأهلي"));
+
+        await Indexer().SyncAsync(7, WriteTarget.Next, Ct);
+
+        await _index.DidNotReceiveWithAnyArgs().SearchAsync(default!, default!, default);
+        WrittenFor("tournament-7-team-2")!.ShouldNotBeEmpty();
+    }
+
     private Task Handle(string type, object data) =>
         new TournamentHandler(Indexer()).HandleAsync(
             new IntegrationEnvelope(Guid.NewGuid(), type, "acme", "tournament:7", DateTimeOffset.UtcNow, "c", "tournament", JsonSerializer.SerializeToElement(data)), Ct);

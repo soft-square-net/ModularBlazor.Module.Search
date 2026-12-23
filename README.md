@@ -46,13 +46,24 @@ the same gateway), in Arabic and in English (one document when the two names are
 lookups by post id never meet it) and the address `/{language}/{Search:Tournaments:PathPrefix}/{id}`; set the prefix to
 Module.Site's `Site:Tournaments:Prefix`.
 
+Each team of a tournament is indexed with it (`Search:Tournaments:IncludeTeams`, on by default), so a search finds a team, or a
+player of its squad, by name. The module reads the team ids from the tournament's public page (`teams`) and each team's page
+from `GET /api/tournament/public/tournaments/{id}/teams/{teamId}?lang=`. A hit has kind `team`, public id
+`tournament-{id}-team-{teamId}`, post id 0, the team's name as title, the tournament's name as summary, the squad's names as the
+text, and the address `/{language}/{PathPrefix}/{id}/teams/{teamId}`. A team that left the tournament, and all of them when the
+tournament is taken down, are removed when the tournament is read again. At most `Search:Tournaments:MaxTeams` (200) teams a
+tournament. Needs a Tournament that gives `teams` on its public page (Module.Tournament after PR #30); with an older one no
+team is indexed and nothing else changes.
+
 - `tournament.tournament-published.v1`, `...-unpublished.v1` and `...-changed.v1` make the module read the tournament again
   and replace its documents, or remove them when it is a draft or gone. Only the id is read from an event.
 - A rebuild indexes the tournaments after the posts. A tenant without the module has none (the gateway's own 404 is not taken
   for "no such tournament": it never empties the index). `Search:Tournaments:Enabled` = `false` turns all of this off and the
   next rebuild leaves them out.
 - Not done: a tournament matches only when it is published and has a name; results change its page, but only the three events
-  above refresh the index, so a score or a table shows in search after the next change event or rebuild, not at once.
+  above refresh the index, so a score or a table shows in search after the next change event or rebuild, not at once. The same
+  goes for a squad: Tournament raises no event when a squad changes, so a new player shows in search after the next change of
+  the tournament or a rebuild.
 - Not tried against a real OpenSearch or a running Tournament module: the tests use stubs.
 
 ### Listings (real estate)
@@ -139,6 +150,8 @@ Set on the Host Modules page, or as `Modules:Settings:search:{key}`:
 | `Search:ReindexBatchSize` | `50` | Posts per rebuild step |
 | `Search:Tournaments:Enabled` | `true` | Index published tournaments |
 | `Search:Tournaments:PathPrefix` | `tournaments` | The address of a tournament hit, `/{language}/{prefix}/{id}`; as `Site:Tournaments:Prefix` |
+| `Search:Tournaments:IncludeTeams` | `true` | Index each team's page of a tournament (`.../{id}/teams/{teamId}`) |
+| `Search:Tournaments:MaxTeams` | `200` | The most teams indexed for one tournament |
 | `Search:RealEstate:Enabled` | `true` | Index listings on the market |
 | `Search:RealEstate:PathPrefix` | `properties` | The address of a listing hit, `/{language}/{prefix}/{id}`; as `Site:ModulePages:realestate:Prefix` |
 | `Search:HybridDepth` | `100` | How deep each ranking goes before fusion |

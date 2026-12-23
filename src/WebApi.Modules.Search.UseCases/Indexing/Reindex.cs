@@ -138,6 +138,7 @@ public sealed class ReindexHandler(IPublishedContent content, IPublishedTourname
             // Posts only: a tournament or a listing is not one of the posts Content lists.
             ["query"] = new JsonObject { ["bool"] = new JsonObject { ["must_not"] = new JsonArray {
                 new JsonObject { ["term"] = new JsonObject { ["kind"] = TournamentIndexer.Kind } },
+                new JsonObject { ["term"] = new JsonObject { ["kind"] = TournamentIndexer.TeamKind } },
                 new JsonObject { ["term"] = new JsonObject { ["kind"] = PropertyIndexer.Kind } } } } },
             ["aggs"] = new JsonObject { ["posts"] = new JsonObject { ["cardinality"] = new JsonObject { ["field"] = "publicId", ["precision_threshold"] = 40000 } } }
         }, ct);
