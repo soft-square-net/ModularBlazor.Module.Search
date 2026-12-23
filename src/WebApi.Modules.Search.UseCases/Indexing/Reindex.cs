@@ -19,11 +19,12 @@ public sealed record ReindexCommand(string? Cursor = null) : ICommand<Result<Rei
 /// <param name="Removed">Posts that turned out not to be published any more.</param>
 public sealed record ReindexStep(string? Cursor, int Indexed, int Removed);
 
-public sealed class ReindexHandler(IPublishedContent content, IPublishedTournaments tournaments, TournamentIndexer tournamentIndexer, ISearchIndex index, TenantIndex tenant, PostIndexer indexer, IEmbedder embedder,
+public sealed class ReindexHandler(IPublishedContent content, IPublishedTournaments tournaments, TournamentIndexer tournamentIndexer, IPublishedProperties properties, PropertyIndexer propertyIndexer, ISearchIndex index, TenantIndex tenant, PostIndexer indexer, IEmbedder embedder,
     VectorSupport support, TimeProvider clock, IOptions<SearchOptions> options) : ICommandHandler<ReindexCommand, Result<ReindexStep>>
 {
     private const string Listing = "list";
     private const string Tournaments = "tour";
+    private const string Properties = "prop";
     private const string Swapping = "swap";
 
     /// <summary>Content's list is paged by number, so an unpublished post shifts the rest and a step can skip one: the rebuild lists again, up to this many times, until the new index holds every post Content lists.</summary>
@@ -37,7 +38,7 @@ public sealed class ReindexHandler(IPublishedContent content, IPublishedTourname
         if (!starting)
         {
             var parts = command.Cursor!.Split(':');
-            if (parts.Length != 4 || parts[0] is not (Listing or Tournaments or Swapping) || !int.TryParse(parts[1], out page) || page < 1
+            if (parts.Length != 4 || parts[0] is not (Listing or Tournaments or Properties or Swapping) || !int.TryParse(parts[1], out page) || page < 1
                 || !long.TryParse(parts[2], out started) || started < 0 || started > DateTimeOffset.MaxValue.UtcTicks
                 || !int.TryParse(parts[3], out pass) || pass is < 1 or > MaxPasses)
                 return Result<ReindexStep>.Invalid(new ValidationError(nameof(command.Cursor), "Not a reindex cursor."));
@@ -82,7 +83,19 @@ public sealed class ReindexHandler(IPublishedContent content, IPublishedTourname
                     if (await tournamentIndexer.SyncAsync(id, WriteTarget.Next, ct)) tournamentsIndexed++;
                     else tournamentsRemoved++;
                 var moreTournaments = (long)page * size < tournamentList.Total && tournamentList.Ids.Count > 0;
-                return new ReindexStep(moreTournaments ? $"{Tournaments}:{page + 1}:{started}:{pass}" : $"{Swapping}:1:{started}:{pass}", tournamentsIndexed, tournamentsRemoved);
+                return new ReindexStep(moreTournaments ? $"{Tournaments}:{page + 1}:{started}:{pass}" : $"{Properties}:1:{started}:{pass}", tournamentsIndexed, tournamentsRemoved);
+            }
+
+            if (phase == Properties)
+            {
+                // Listings on the market (Module.RealEstate), after the tournaments: a tenant without the module has none.
+                var propertyList = options.Value.RealEstate.Enabled ? await properties.ListAsync(page, size, ct) : new PublishedPropertyList(0, []);
+                int propertiesIndexed = 0, propertiesRemoved = 0;
+                foreach (var id in propertyList.Ids)
+                    if (await propertyIndexer.SyncAsync(id, WriteTarget.Next, ct)) propertiesIndexed++;
+                    else propertiesRemoved++;
+                var moreProperties = (long)page * size < propertyList.Total && propertyList.Ids.Count > 0;
+                return new ReindexStep(moreProperties ? $"{Properties}:{page + 1}:{started}:{pass}" : $"{Swapping}:1:{started}:{pass}", propertiesIndexed, propertiesRemoved);
             }
 
             var list = await content.ListAsync(page, size, ct);
@@ -106,6 +119,10 @@ public sealed class ReindexHandler(IPublishedContent content, IPublishedTourname
         {
             return Result<ReindexStep>.Unavailable(e.Message);
         }
+        catch (PropertiesUnavailableException e)
+        {
+            return Result<ReindexStep>.Unavailable(e.Message);
+        }
         catch (EmbeddingUnavailableException e)
         {
             return Result<ReindexStep>.Unavailable(e.Message + " Call the step again when it is back.");
@@ -118,8 +135,10 @@ public sealed class ReindexHandler(IPublishedContent content, IPublishedTourname
         using var answer = await index.SearchAsync(alias, new JsonObject
         {
             ["size"] = 0,
-            // Posts only: a tournament is not one of the posts Content lists.
-            ["query"] = new JsonObject { ["bool"] = new JsonObject { ["must_not"] = new JsonArray { new JsonObject { ["term"] = new JsonObject { ["kind"] = TournamentIndexer.Kind } } } } },
+            // Posts only: a tournament or a listing is not one of the posts Content lists.
+            ["query"] = new JsonObject { ["bool"] = new JsonObject { ["must_not"] = new JsonArray {
+                new JsonObject { ["term"] = new JsonObject { ["kind"] = TournamentIndexer.Kind } },
+                new JsonObject { ["term"] = new JsonObject { ["kind"] = PropertyIndexer.Kind } } } } },
             ["aggs"] = new JsonObject { ["posts"] = new JsonObject { ["cardinality"] = new JsonObject { ["field"] = "publicId", ["precision_threshold"] = 40000 } } }
         }, ct);
         return answer is null ? 0 : answer.RootElement.GetProperty("aggregations").GetProperty("posts").GetProperty("value").GetInt64();

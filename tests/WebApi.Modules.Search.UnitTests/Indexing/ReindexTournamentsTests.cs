@@ -33,7 +33,10 @@ public sealed class ReindexTournamentsTests
         var options = Options.Create(_settings);
         var tenant = Fixtures.Index("acme");
         var posts = new PostIndexer(_content, _index, tenant, Fixtures.NoEmbedder, options, TimeProvider.System, NullLoggerFactory.Instance);
-        return new ReindexHandler(_content, _tournaments, new TournamentIndexer(_tournaments, posts, options, TimeProvider.System), _index, tenant, posts,
+        var properties = Substitute.For<IPublishedProperties>();
+        properties.ListAsync(default, default, default).ReturnsForAnyArgs(new PublishedPropertyList(0, []));
+        return new ReindexHandler(_content, _tournaments, new TournamentIndexer(_tournaments, posts, options, TimeProvider.System), properties,
+            new PropertyIndexer(properties, posts, options, TimeProvider.System), _index, tenant, posts,
             Fixtures.NoEmbedder, new VectorSupport(_index, TimeProvider.System), TimeProvider.System, options);
     }
 
@@ -61,7 +64,7 @@ public sealed class ReindexTournamentsTests
         var second = (await Handler().Handle(new ReindexCommand(first.Cursor), Ct)).Value;
 
         first.ShouldBe(new ReindexStep("tour:2:100:1", 1, 1));
-        second.ShouldBe(new ReindexStep("swap:1:100:1", 1, 0));
+        second.ShouldBe(new ReindexStep("prop:1:100:1", 1, 0));
         _writes.Select(w => (w.Id, w.Target)).ShouldBe([("tournament-7", WriteTarget.Next), ("tournament-8", WriteTarget.Next), ("tournament-9", WriteTarget.Next)]);
         _writes[1].Count.ShouldBe(0); // 8 was taken down: removed
     }
@@ -73,7 +76,7 @@ public sealed class ReindexTournamentsTests
 
         var step = (await Handler().Handle(new ReindexCommand("tour:1:100:1"), Ct)).Value;
 
-        step.ShouldBe(new ReindexStep("swap:1:100:1", 0, 0));
+        step.ShouldBe(new ReindexStep("prop:1:100:1", 0, 0));
         await _tournaments.DidNotReceiveWithAnyArgs().ListAsync(default, default, default);
     }
 

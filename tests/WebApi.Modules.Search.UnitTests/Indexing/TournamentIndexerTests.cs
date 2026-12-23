@@ -150,6 +150,6 @@ public sealed class TournamentIndexerTests
         SearchEvents.Subscriptions.ShouldContain("tournament.tournament-unpublished.v1");
         SearchEvents.Subscriptions.ShouldContain("tournament.tournament-changed.v1");
         SearchEvents.Subscriptions.ShouldContain("content.post-published.v1");
-        SearchEvents.Subscriptions.Count.ShouldBe(6);
+        SearchEvents.Subscriptions.Count.ShouldBe(7);
     }
 }

@@ -15,8 +15,11 @@ public static class SearchEvents
     public const string TournamentUnpublished = "tournament.tournament-unpublished.v1";
     public const string TournamentChanged = "tournament.tournament-changed.v1";
 
+    /// <summary>Module.RealEstate's contract: every listing event (changed, status-changed, ...) carries the listing's <c>id</c>.</summary>
+    public const string AnyListingEvent = "realestate.listing-*.v1";
+
     public static IReadOnlyList<string> PostEvents { get; } = [PostPublished, PostUpdated, PostUnpublished];
     public static IReadOnlyList<string> TournamentEvents { get; } = [TournamentPublished, TournamentUnpublished, TournamentChanged];
 
-    public static IReadOnlyList<string> Subscriptions { get; } = [.. PostEvents, .. TournamentEvents];
+    public static IReadOnlyList<string> Subscriptions { get; } = [.. PostEvents, .. TournamentEvents, AnyListingEvent];
 }

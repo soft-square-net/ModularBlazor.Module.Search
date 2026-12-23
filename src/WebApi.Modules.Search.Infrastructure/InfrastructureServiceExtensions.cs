@@ -36,6 +36,9 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<IPublishedTournaments>(sp => new TournamentsHttp(sp.GetRequiredService<ModuleHttp>().Client,
             sp.GetRequiredService<ITenantContext>(), sp.GetRequiredService<IOptions<SearchOptions>>()));
 
+        services.AddScoped<IPublishedProperties>(sp => new PropertiesHttp(sp.GetRequiredService<ModuleHttp>().Client,
+            sp.GetRequiredService<ITenantContext>(), sp.GetRequiredService<IOptions<SearchOptions>>()));
+
         // The embedder: Ollama's embedding model behind IEmbeddingGenerator, or none (no endpoint: BM25 only, as in S1).
         services.AddSingleton<EmbeddingHttp>();
         services.AddSingleton<IEmbedder>(sp =>
