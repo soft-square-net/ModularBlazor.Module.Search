@@ -60,6 +60,23 @@ public sealed class PostIndexer(IPublishedContent content, ISearchIndex index, T
     }
 
     /// <summary>
+    /// The public ids in the live index that start with <paramref name="prefix"/> (a tournament's team pages are found this way
+    /// when the tournament no longer says which it had). Empty when the tenant has no index.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> PublicIdsStartingWithAsync(string prefix, int max, CancellationToken ct)
+    {
+        using var answer = await index.SearchAsync(tenant.Alias, new System.Text.Json.Nodes.JsonObject
+        {
+            ["size"] = 0,
+            ["query"] = new System.Text.Json.Nodes.JsonObject { ["prefix"] = new System.Text.Json.Nodes.JsonObject { ["publicId"] = prefix } },
+            ["aggs"] = new System.Text.Json.Nodes.JsonObject { ["ids"] = new System.Text.Json.Nodes.JsonObject
+                { ["terms"] = new System.Text.Json.Nodes.JsonObject { ["field"] = "publicId", ["size"] = Math.Max(max, 1) } } }
+        }, ct);
+        return answer is null ? [] : [.. answer.RootElement.GetProperty("aggregations").GetProperty("ids").GetProperty("buckets")
+            .EnumerateArray().Select(b => b.GetProperty("key").GetString()!)];
+    }
+
+    /// <summary>
     /// The tenant's first post makes its index, with vectors when the embedder answers. When it does not (down at that
     /// moment), the index is made without them rather than holding up publishing: a rebuild adds them.
     /// </summary>

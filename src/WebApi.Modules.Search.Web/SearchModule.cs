@@ -31,6 +31,8 @@ public sealed class SearchModule : IRuntimeModule
             // Empty: BM25 only, as before. After changing the model, rebuild the index (Search page).
             ["Search:Tournaments:Enabled"] = "true",
             ["Search:Tournaments:PathPrefix"] = "tournaments",
+            ["Search:Tournaments:IncludeTeams"] = "true",
+            ["Search:Tournaments:MaxTeams"] = "200",
             ["Search:RealEstate:Enabled"] = "true",
             ["Search:RealEstate:PathPrefix"] = "properties",
             ["Search:Embeddings:Endpoint"] = "",

@@ -44,6 +44,30 @@ public sealed class TournamentsHttpTests
     }
 
     [Fact]
+    public async Task A_team_page_is_asked_by_tournament_team_and_language_and_its_squad_is_read()
+    {
+        var gateway = new Gateway(_ => Json("""{"tournamentId":7,"teamId":3,"name":"الأهلي","stamp":2,"html":"<p></p>","squad":[{"name":"أحمد","shirtNumber":1,"position":"goalkeeper"},{"name":"خالد","shirtNumber":null,"position":""}]}"""));
+
+        var page = (await Source(gateway).GetTeamAsync(7, 3, "ar", Ct))!;
+
+        gateway.Requests.ShouldBe([("/api/tournament/public/tournaments/7/teams/3?lang=ar", "acme")]);
+        page.Name.ShouldBe("الأهلي");
+        page.Squad!.Select(m => m.Name).ShouldBe(["أحمد", "خالد"]);
+    }
+
+    [Fact]
+    public async Task Only_the_modules_own_not_found_removes_a_team_page()
+    {
+        (await Source(new Gateway(_ => Json("""{"detail":"Team 3 was not found."}""", HttpStatusCode.NotFound))).GetTeamAsync(7, 3, "ar", Ct)).ShouldBeNull();
+        (await Source(new Gateway(_ => Json("""{"detail":"Tournament 7 was not found."}""", HttpStatusCode.NotFound))).GetTeamAsync(7, 3, "ar", Ct)).ShouldBeNull();
+
+        await Should.ThrowAsync<TournamentsUnavailableException>(() =>
+            Source(new Gateway(_ => Json("""{"detail":"No route for /api/tournament/public/tournaments/7/teams/3"}""", HttpStatusCode.NotFound))).GetTeamAsync(7, 3, "ar", Ct));
+        await Should.ThrowAsync<TournamentsUnavailableException>(() =>
+            Source(new Gateway(_ => Json("""{"tournamentId":7,"teamId":9,"name":"x"}"""))).GetTeamAsync(7, 3, "ar", Ct));
+    }
+
+    [Fact]
     public async Task Only_the_modules_own_not_found_removes_a_tournament()
     {
         (await Source(new Gateway(_ => Json("""{"title":"Not Found","detail":"Tournament 7 was not found."}""", HttpStatusCode.NotFound))).GetAsync(7, "ar", Ct)).ShouldBeNull();

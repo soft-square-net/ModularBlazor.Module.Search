@@ -105,6 +105,15 @@ public sealed class TournamentOptions
     /// Module.Site (default <c>tournaments</c>). Set both together.
     /// </summary>
     public string PathPrefix { get; set; } = "tournaments";
+
+    /// <summary>
+    /// Index each team's page within a tournament too (kind <c>team</c>, address <c>/{language}/{PathPrefix}/{id}/teams/{teamId}</c>),
+    /// so a search finds a team, or a player of its squad, by name. Off: only the tournaments.
+    /// </summary>
+    public bool IncludeTeams { get; set; } = true;
+
+    /// <summary>The most teams indexed for one tournament (the first by id); a cup is far below it.</summary>
+    public int MaxTeams { get; set; } = 200;
 }
 
 /// <summary>Listings on the market in the index (section <c>Search:RealEstate</c>).</summary>

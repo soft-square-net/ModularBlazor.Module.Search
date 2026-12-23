@@ -26,6 +26,17 @@ public sealed class TournamentsHttp(HttpClient http, ITenantContext tenant, IOpt
         return page.Id == id && page.Name.Length > 0 ? page : throw new TournamentsUnavailableException("Tournament's public page was incomplete.");
     }
 
+    public async Task<PublishedTeam?> GetTeamAsync(int tournamentId, int teamId, string language, CancellationToken ct)
+    {
+        using var response = await SendAsync(
+            $"/api/tournament/public/tournaments/{tournamentId}/teams/{teamId}?lang={Uri.EscapeDataString(language)}", ct);
+        // Tournament's own "no such published tournament / team" only: the gateway's 404 must never remove a team page.
+        if (response.StatusCode == HttpStatusCode.NotFound && await IsTournamentsAnswerAsync(response, ct, "Tournament ", "Team ")) return null;
+        var page = await ReadAsync<PublishedTeam>(response, ct);
+        return page.TournamentId == tournamentId && page.TeamId == teamId && page.Name.Length > 0
+            ? page : throw new TournamentsUnavailableException("Tournament's team page was incomplete.");
+    }
+
     public async Task<PublishedTournamentList> ListAsync(int page, int pageSize, CancellationToken ct)
     {
         using var response = await SendAsync($"/api/tournament/public/tournaments?lang=ar&page={page}&pageSize={pageSize}", ct);
@@ -68,14 +79,15 @@ public sealed class TournamentsHttp(HttpClient http, ITenantContext tenant, IOpt
     }
 
     /// <summary>Is a 404 the module's own ("Tournament 7 was not found"), not the gateway's?</summary>
-    private static async Task<bool> IsTournamentsAnswerAsync(HttpResponseMessage response, CancellationToken ct)
+    private static async Task<bool> IsTournamentsAnswerAsync(HttpResponseMessage response, CancellationToken ct, params string[] subjects)
     {
+        if (subjects.Length == 0) subjects = ["Tournament "];
         try
         {
             using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
             return problem.RootElement.ValueKind == JsonValueKind.Object
                 && problem.RootElement.TryGetProperty("detail", out var detail) && detail.ValueKind == JsonValueKind.String
-                && detail.GetString() is { } text && text.Contains("Tournament ", StringComparison.Ordinal) && text.Contains("not found", StringComparison.OrdinalIgnoreCase);
+                && detail.GetString() is { } text && subjects.Any(s => text.Contains(s, StringComparison.Ordinal)) && text.Contains("not found", StringComparison.OrdinalIgnoreCase);
         }
         catch (JsonException)
         {
